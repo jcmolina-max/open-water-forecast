@@ -46,13 +46,13 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 47 - Triangulación Continua y Enriquecimiento Ergonómico)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 49 - Reunificación del Admin, Calibración Real de Sectores y Descarte de Outliers)
 const APP_BUILD_INFO = {
-  version: "v9.4.47",
-  hito: "HITO_47",
-  nombreHito: "Triangulación Continua y Enriquecimiento Ergonómico de Reportes",
+  version: "v9.4.49",
+  hito: "HITO_49",
+  nombreHito: "Reunificación del Admin, Calibración Real de Sectores y Descarte de Outliers",
   rama: "MEJORAS",
-  fechaBuild: "2026-10-24"
+  fechaBuild: "2026-11-08"
 };
 
 const APPS_SCRIPT_WEBHOOK = "https://script.google.com/macros/s/AKfycbxj05C1DArK4ZQyQ16NNXlLnCWVbPdpLMz4TUOXhyA-6IEpALmofqfRzQ3fR7oJBsgd/exec";
@@ -1362,6 +1362,7 @@ function getWindDirectionFullName(degrees) {
 };
 
 function parseSwimmerSensaciones(textVal) {
+
   const text = textVal !== null && textVal !== undefined ? String(textVal) : '';
   if (!text) return { nombre: 'Anónimo', medusas: 'Ninguna', agua: 'Limpia', comentario: '' };
   
@@ -1392,6 +1393,8 @@ function parseSwimmerSensaciones(textVal) {
     comentario: text
   };
 };
+
+const parseSensacionesDetails = parseSwimmerSensaciones;
 
 function getIsoDateString(dateObj = new Date()) {
   const d = new Date(dateObj);
@@ -1443,11 +1446,7 @@ function formatFriendlyDate(dateString) {
 function cleanHourString(raw) {
   if (!raw) return '';
   const str = String(raw).trim();
-  if (/^\d{4}-\d{2}-\d{2}[ T](\d{1,2}:\d{2})/.test(str)) {
-    const m = str.match(/^\d{4}-\d{2}-\d{2}[ T](\d{1,2}:\d{2})/);
-    if (m && m[1]) return m[1].padStart(5, '0');
-  }
-  if (str.includes('1899') || str.includes('GMT') || str.includes('T')) {
+  if (str.includes('1899') || str.includes('GMT') || /\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/i.test(str)) {
     const d = new Date(raw);
     if (!isNaN(d.getTime())) {
       const hh = String(d.getHours()).padStart(2, '0');
@@ -1455,6 +1454,16 @@ function cleanHourString(raw) {
       return `${hh}:${mm}`;
     }
   }
+  if (/^\d{4}-\d{2}-\d{2}[ T](\d{1,2}:\d{2})/.test(str)) {
+    const m = str.match(/^\d{4}-\d{2}-\d{2}[ T](\d{1,2}:\d{2})/);
+    if (m && m[1]) return m[1].padStart(5, '0');
+  }
+  if (/^\d{1,2}\/\d{1,2}\/\d{4}[ T]+(\d{1,2}:\d{2})/.test(str)) {
+    const m = str.match(/^\d{1,2}\/\d{1,2}\/\d{4}[ T]+(\d{1,2}:\d{2})/);
+    if (m && m[1]) return m[1].padStart(5, '0');
+  }
+  const timeOnly = str.match(/^(\d{1,2}:\d{2})/);
+  if (timeOnly) return timeOnly[1].padStart(5, '0');
   return str.length >= 5 ? str.substring(0, 5) : str;
 }
 
@@ -1462,9 +1471,32 @@ function formatSwimFriendly(dateVal, swimHourRaw) {
   let rawDateStr = String(dateVal || '').trim();
   const rawHourStr = String(swimHourRaw || '').trim();
   
-  // Si swimHourRaw contiene la fecha real del nado (ej: "2026-08-11 21:00"), esa es la fecha REAL de la sesión
-  if (/^\d{4}-\d{2}-\d{2}/.test(rawHourStr)) {
+  // Si swimHourRaw contiene fecha ISO con zona horaria o GMT, convertir a fecha local primero
+  if (rawHourStr.includes('GMT') || /\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/i.test(rawHourStr)) {
+    const dParsed = new Date(rawHourStr);
+    if (!isNaN(dParsed.getTime()) && dParsed.getFullYear() > 1970) {
+      rawDateStr = getIsoDateString(dParsed);
+    }
+  } else if (/^\d{4}-\d{2}-\d{2}/.test(rawHourStr)) {
     rawDateStr = rawHourStr.split(' ')[0].split('T')[0];
+  } else if (/^\d{1,2}\/\d{1,2}\/\d{4}/.test(rawHourStr)) {
+    const euMatch = rawHourStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (euMatch) {
+      rawDateStr = `${euMatch[3]}-${euMatch[2].padStart(2, '0')}-${euMatch[1].padStart(2, '0')}`;
+    }
+  }
+
+  // Normalizar rawDateStr europeo DD/MM/YYYY o ISO con zona horaria
+  if (/^\d{1,2}\/\d{1,2}\/\d{4}/.test(rawDateStr)) {
+    const euMatch = rawDateStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (euMatch) {
+      rawDateStr = `${euMatch[3]}-${euMatch[2].padStart(2, '0')}-${euMatch[1].padStart(2, '0')}`;
+    }
+  } else if (rawDateStr.includes('GMT') || /^\d{4}-\d{2}-\d{2}T/.test(rawDateStr)) {
+    const dParsed = new Date(rawDateStr);
+    if (!isNaN(dParsed.getTime())) {
+      rawDateStr = getIsoDateString(dParsed);
+    }
   }
 
   const swimHour = cleanHourString(rawHourStr);
@@ -1570,7 +1602,7 @@ function swimmerScaleToMeters(v) {
 /**
  * HITO 47: Consulta reactiva del pronóstico de la app para una playa, fecha y hora específicas
  */
-function getForecastForSlot(beachKey, dateStr, hourStr, beachData, comparisonForecast, selectedBeach) {
+function getForecastForSlot(beachKey, dateStr, hourStr, beachData, comparisonForecast, selectedBeach, cloudConfigSectores = null) {
   if (!hourStr) return null;
   const cleanH = cleanHourString(hourStr);
   const hourPrefix = cleanH.split(':')[0].padStart(2, '0');
@@ -1583,7 +1615,7 @@ function getForecastForSlot(beachKey, dateStr, hourStr, beachData, comparisonFor
       targetDay = beachData[0];
     } else if (dateStr === todayStr) {
       targetDay = beachData[1];
-    } else if (beachData[2] && dateStr === new Date(Date.now() + 86400000).toISOString().split('T')[0]) {
+    } else if (beachData[2] && dateStr === getIsoDateString(new Date(Date.now() + 86400000))) {
       targetDay = beachData[2];
     } else {
       targetDay = beachData[1] || beachData[0];
@@ -1598,8 +1630,16 @@ function getForecastForSlot(beachKey, dateStr, hourStr, beachData, comparisonFor
   if (hourItem) {
     const rawSat = parseFloat(hourItem.rawSwellH || hourItem.swellH || 0.25) || 0.25;
     let ourWave = parseFloat(hourItem.swellH || 0.20) || 0.20;
-    if (beachKey && selectedBeach && beachKey !== selectedBeach) {
-      const factorRatio = (beachKey === 'malagueta' || beachKey === 'pedregalejo') ? 0.70 : (beachKey === 'los_alamos' || beachKey === 'bajondillo') ? 1.05 : 0.90;
+        if (beachKey && selectedBeach && beachKey !== selectedBeach) {
+      const activeSecs = cloudConfigSectores && cloudConfigSectores[beachKey]?.sectors;
+      const wDirDeg = Number(hourItem.windDir ?? hourItem.swellDir ?? 110);
+      const isFuerte = Number(hourItem.windS || 6.5) >= 12.0;
+      const matchedSec = Array.isArray(activeSecs)
+        ? (activeSecs.find(s => !isNaN(wDirDeg) && s.min !== null && s.max !== null && wDirDeg >= s.min && wDirDeg <= s.max) || activeSecs.find(s => s.id === 'levante'))
+        : null;
+      const rawSecFactor = matchedSec ? (isFuerte ? matchedSec.factor_fuerte : matchedSec.factor_suave) : null;
+      const parsedSecFactor = (rawSecFactor !== null && rawSecFactor !== undefined && rawSecFactor !== '') ? Number(String(rawSecFactor).replace(',', '.').trim()) : NaN;
+      const factorRatio = !isNaN(parsedSecFactor) ? parsedSecFactor : ((beachKey === 'malagueta' || beachKey === 'pedregalejo') ? 0.70 : 0.70);
       ourWave = parseFloat((rawSat * factorRatio).toFixed(2));
     }
 
@@ -2185,6 +2225,7 @@ export default function App() {
   const [selectedDay, setSelectedDay] = useState(1); 
   const [beachData, setBeachData] = useState(null); 
   const [rawMarineData, setRawMarineData] = useState(null);
+  const [rawWeatherData, setRawWeatherData] = useState(null);
   const [currentNowData, setCurrentNowData] = useState(null); // Datos del momento exacto actual
   const [isLoading, setIsLoading] = useState(true);
   const [selectedSpotHourIdx, setSelectedSpotHourIdx] = useState(null);
@@ -2487,6 +2528,13 @@ export default function App() {
     }
   });
 
+  // Estados para la pestaña de Análisis Cruzado Cuádruple por Hora y Playa (Hito 48)
+  const [crossBeach, setCrossBeach] = useState('misericordia');
+  const [crossDateFilter, setCrossDateFilter] = useState('last_3d'); // 'today' | 'yesterday' | 'last_3d' | 'last_7d' | 'all'
+  const [crossOnlyWithReports, setCrossOnlyWithReports] = useState(false);
+  const [crossOnlyAnomalies, setCrossOnlyAnomalies] = useState(false);
+  const [crossMetric, setCrossMetric] = useState('waves'); // 'waves' | 'temp' | 'wind'
+
   // Estados para el Dashboard de Triangulación de 4 Curvas (Hito 47)
   const [chartBeach, setChartBeach] = useState('misericordia');
   const [chartMetric, setChartMetric] = useState('waves'); // 'waves' | 'temp' | 'wind'
@@ -2501,10 +2549,45 @@ export default function App() {
   const toggleChartLayer = (layerKey) => {
     setChartLayers(prev => ({ ...prev, [layerKey]: !prev[layerKey] }));
   };
+  const chartScrollRef = React.useRef(null);
+  const [chartViewportWidth, setChartViewportWidth] = useState(560);
+  const [chartSnapTick, setChartSnapTick] = useState(0);
+
+  useEffect(() => {
+    if (!isAdminModalOpen || !isAdminAuthorized || adminTab !== 'chart') return;
+    const el = chartScrollRef.current;
+    if (!el) return;
+
+    const measureAndSnap = () => {
+      if (!chartScrollRef.current) return;
+      const w = chartScrollRef.current.clientWidth;
+      if (w > 0 && Math.abs(w - chartViewportWidth) > 3) {
+        setChartViewportWidth(w);
+      }
+      chartScrollRef.current.scrollLeft = Math.max(0, chartScrollRef.current.scrollWidth - chartScrollRef.current.clientWidth);
+    };
+
+    const raf = requestAnimationFrame(measureAndSnap);
+    let ro = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => {
+        if (!chartScrollRef.current) return;
+        const w = chartScrollRef.current.clientWidth;
+        if (w > 0 && Math.abs(w - chartViewportWidth) > 3) {
+          setChartViewportWidth(w);
+        }
+      });
+      ro.observe(el);
+    }
+    return () => {
+      cancelAnimationFrame(raf);
+      if (ro) ro.disconnect();
+    };
+  }, [isAdminModalOpen, isAdminAuthorized, adminTab, chartRange, chartBeach, chartSnapTick, beachData, rawMarineData, chartViewportWidth]);
 
   // Pronóstico contextual reactivo para los formularios de reporte (Hito 47)
-  const swimmerForecast = useMemo(() => getForecastForSlot(swimmerPlaya, swimmerFechaNado, swimmerHoraNado, beachData, comparisonForecast, selectedBeach), [swimmerPlaya, swimmerFechaNado, swimmerHoraNado, beachData, comparisonForecast, selectedBeach]);
-  const adminForecast = useMemo(() => getForecastForSlot(adminPlaya, adminFechaNado, adminHoraNado, beachData, comparisonForecast, selectedBeach), [adminPlaya, adminFechaNado, adminHoraNado, beachData, comparisonForecast, selectedBeach]);
+  const swimmerForecast = useMemo(() => getForecastForSlot(swimmerPlaya, swimmerFechaNado, swimmerHoraNado, beachData, comparisonForecast, selectedBeach, cloudConfigSectores), [swimmerPlaya, swimmerFechaNado, swimmerHoraNado, beachData, comparisonForecast, selectedBeach, cloudConfigSectores]);
+  const adminForecast = useMemo(() => getForecastForSlot(adminPlaya, adminFechaNado, adminHoraNado, beachData, comparisonForecast, selectedBeach, cloudConfigSectores), [adminPlaya, adminFechaNado, adminHoraNado, beachData, comparisonForecast, selectedBeach, cloudConfigSectores]);
 
   // Telemetría activa resuelta de Boya y Estación Meteorológica (Fail-safe contra lecturas parciales / lags de publicación)
   const activeBuoyReading = useMemo(() => {
@@ -2561,6 +2644,16 @@ export default function App() {
     
     // 1. Prioridad: ¿Viene la fecha completa en horaNado o fechaHora? (Formato habitual en Google Sheets: "YYYY-MM-DD HH:mm")
     const rawHora = String(log.horaNado || log.hora || log.fechaHora || '').trim();
+    if (rawHora.includes('GMT') || /^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/i.test(rawHora)) {
+      const parsedIso = Date.parse(rawHora);
+      if (!isNaN(parsedIso) && new Date(parsedIso).getFullYear() > 1970) return parsedIso;
+    }
+    if (/^\d{1,2}\/\d{1,2}\/\d{4}/.test(rawHora)) {
+      const euM = rawHora.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T]+(\d{1,2}):(\d{2}))?/);
+      if (euM) {
+        return new Date(parseInt(euM[3], 10), parseInt(euM[2], 10) - 1, parseInt(euM[1], 10), parseInt(euM[4] || '12', 10), parseInt(euM[5] || '0', 10)).getTime();
+      }
+    }
     if (/^\d{4}-\d{2}-\d{2}/.test(rawHora)) {
       const parts = rawHora.split(/[ T]/);
       const datePart = parts[0];
@@ -2609,6 +2702,12 @@ export default function App() {
     if (!raw) return 0;
     if (!isNaN(Number(raw)) && Number(raw) > 1000000000) return Number(raw);
 
+    if (/^\d{1,2}\/\d{1,2}\/\d{4}/.test(String(raw).trim())) {
+      const euF = String(raw).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[, T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+      if (euF) {
+        return new Date(parseInt(euF[3], 10), parseInt(euF[2], 10) - 1, parseInt(euF[1], 10), parseInt(euF[4] || '0', 10), parseInt(euF[5] || '0', 10), parseInt(euF[6] || '0', 10)).getTime();
+      }
+    }
     const direct = Date.parse(raw);
     if (!isNaN(direct)) return direct;
 
@@ -3113,6 +3212,7 @@ export default function App() {
       // 1. SATÉLITE CLIMA (Añadimos visibility, dew_point_2m y cape para tormentas convectivas)
       try {
         weatherJson = await fetchWithTimeout(`https://api.open-meteo.com/v1/forecast?latitude=${beach.lat}&longitude=${beach.lon}&hourly=temperature_2m,dew_point_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,precipitation,weather_code,uv_index,cloud_cover,visibility,cape&timezone=Europe%2FMadrid&past_days=2`);
+        setRawWeatherData(weatherJson);
       } catch (e) {
         console.warn("Satélite de clima caído. Activando auto-rescate.", e);
         localClimateDown = true;
@@ -5669,7 +5769,7 @@ export default function App() {
                             const sensPreview = cleanSens ? ` - "${cleanSens}"` : '';
                             return (
                               <option key={idx} value={idx}>
-                                {formatSwimFriendly(item.fechaRegistro || item.fecha, item.horaNado)} - {BEACHES[item.playa]?.name.split(',')[0] || item.playa || 'Misericordia'}{sensPreview}
+                                {formatSwimFriendly(item.fechaNado || item.fechaRegistro || item.timestamp || item.fecha, item.horaNado)} - {BEACHES[item.playa]?.name.split(',')[0] || item.playa || 'Misericordia'}{sensPreview}
                               </option>
                             );
                           })}
@@ -6791,7 +6891,14 @@ export default function App() {
                       onClick={() => setAdminTab('factors')}
                       className={`flex-1 py-2 px-2 rounded-xl font-extrabold text-[11px] transition-all flex items-center justify-center gap-1 shrink-0 cursor-pointer ${adminTab === 'factors' ? 'bg-white text-indigo-700 shadow-sm border border-slate-200/60' : 'text-slate-500 hover:text-slate-800'}`}
                     >
-                      ⚙️ Factores
+                      ⚙️ Factores y Sectores
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAdminTab('cross_analysis')}
+                      className={`flex-1 py-2 px-2 rounded-xl font-extrabold text-[11px] transition-all flex items-center justify-center gap-1 shrink-0 cursor-pointer ${adminTab === 'cross_analysis' ? 'bg-white text-indigo-700 shadow-sm border border-slate-200/60' : 'text-slate-500 hover:text-slate-800'}`}
+                    >
+                      🔀 Análisis Cruzado
                     </button>
                     <button
                       type="button"
@@ -6806,20 +6913,6 @@ export default function App() {
                       className={`flex-1 py-2 px-2 rounded-xl font-extrabold text-[11px] transition-all flex items-center justify-center gap-1 shrink-0 cursor-pointer ${adminTab === 'compass' ? 'bg-white text-indigo-700 shadow-sm border border-slate-200/60' : 'text-slate-500 hover:text-slate-800'}`}
                     >
                       🧭 Brújula Costera
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAdminTab('telemetry')}
-                      className={`flex-1 py-2 px-2 rounded-xl font-extrabold text-[11px] transition-all flex items-center justify-center gap-1 shrink-0 cursor-pointer ${adminTab === 'telemetry' ? 'bg-white text-indigo-700 shadow-sm border border-slate-200/60' : 'text-slate-500 hover:text-slate-800'}`}
-                    >
-                      📡 Auditoría
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAdminTab('reeval_lab')}
-                      className={`flex-1 py-2 px-2 rounded-xl font-extrabold text-[11px] transition-all flex items-center justify-center gap-1 shrink-0 cursor-pointer ${adminTab === 'reeval_lab' ? 'bg-white text-indigo-700 shadow-sm border border-slate-200/60' : 'text-slate-500 hover:text-slate-800'}`}
-                    >
-                      🔄 Re-evaluador
                     </button>
                     <button
                       type="button"
@@ -8191,7 +8284,7 @@ export default function App() {
                             <button
                               key={r.id}
                               type="button"
-                              onClick={() => setChartRange(r.id)}
+                              onClick={() => { setChartRange(r.id); setHoveredChartIndex(null); }}
                               className={`flex-1 sm:flex-none px-2 py-1 rounded-lg text-[9.5px] font-black transition-all cursor-pointer ${chartRange === r.id ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
                             >
                               {r.label}
@@ -8207,7 +8300,7 @@ export default function App() {
                           <label className="block text-[9px] font-black text-slate-500 uppercase mb-1">Playa a Inspeccionar</label>
                           <select
                             value={chartBeach}
-                            onChange={(e) => setChartBeach(e.target.value)}
+                            onChange={(e) => { setChartBeach(e.target.value); setHoveredChartIndex(null); }}
                             className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500 cursor-pointer"
                           >
                             <option value="misericordia">La Misericordia (Málaga)</option>
@@ -8249,9 +8342,21 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* PROCESAMIENTO Y RENDERIZADO DEL GRÁFICO SVG CONTINUO (HITO 47) */}
+                      {/* PROCESAMIENTO Y RENDERIZADO DEL GRÁFICO SVG CONTINUO CON SCROLL HISTÓRICO Y AHORA CLAVADO AL 75% (HITO 49) */}
                       {(() => {
                         const nowTs = Date.now();
+                        const rangeCfg = chartRange === '24h'
+                          ? { pastHours: 18, futureHours: 6, stepHours: 1, labelDesc: '-18h Pasado + 6h Futuro' }
+                          : chartRange === '3d'
+                            ? { pastHours: 72, futureHours: 12, stepHours: 2, labelDesc: '3 Días Pasado (Deslizable) + 12h Futuro' }
+                            : chartRange === '7d'
+                              ? { pastHours: 168, futureHours: 12, stepHours: 3, labelDesc: '7 Días Pasado (Deslizable) + 12h Futuro' }
+                              : { pastHours: 336, futureHours: 18, stepHours: 3, labelDesc: '14 Días Pasado (Deslizable) + 18h Futuro' };
+
+                        const { pastHours, futureHours, stepHours } = rangeCfg;
+                        const pastStartTs = nowTs - pastHours * 3600000;
+                        const futureEndTs = nowTs + futureHours * 3600000;
+
                         const relevantLogs = calibrationHistory.filter(l => {
                           const orig = String(l.origenDato || '').trim();
                           if (orig.includes('Admin: Factor') || orig.includes('Alerta') || orig.includes('Copernicus') || orig.includes('[ALERTA_OFICIAL]')) return false;
@@ -8261,343 +8366,259 @@ export default function App() {
                           return true;
                         });
 
-                        // 1. Construir la serie temporal continua
-                        let rawContinuousPoints = [];
+                        const validSwimmerLogs = relevantLogs.filter(l => {
+                          const origLower = String(l.origenDato || '').toLowerCase();
+                          const isSw = origLower.includes('nadador') || origLower.includes('admin') || origLower.includes('calibraci') || (l.sensaciones && String(l.sensaciones).includes('[Nombre:'));
+                          if (!isSw) return false;
+                          const sId = String(l.idRegistro || l.timestamp || l.horaNado || l.fechaHora || '');
+                          if (discardedReportIds.includes(sId) || String(l.auditStatus || l.origenDato || l.notas || '').toUpperCase().includes('DESCARTADO')) return false;
+                          const rawW = l.realOlas || l.orillaOlaNadador;
+                          return rawW ? swimmerScaleToMeters(rawW) !== null : false;
+                        });
 
-                        // 1.0 Generar histórico ampliado (hasta 7 días hacia atrás) cuando se selecciona '7d' o 'todo' (Hito 47)
-                        const extraPastOffsets = (chartRange === '7d' || chartRange === 'todo') ? [-6, -5, -4, -3, -2] : [];
-                        if (extraPastOffsets.length > 0) {
-                          const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-                          const factorRatio = (chartBeach === 'malagueta' || chartBeach === 'pedregalejo') ? 0.70 : (chartBeach === 'los_alamos' || chartBeach === 'bajondillo') ? 1.05 : 0.90;
-
-                          extraPastOffsets.forEach(dOff => {
-                            const dDate = new Date(nowTs + dOff * 86400000);
-                            const dStr = dDate.toISOString().split('T')[0];
-                            const dPrefix = `${dayNames[dDate.getDay()]} ${dDate.getDate()}`;
-
-                            const sampleHours = [8, 11, 14, 17, 20];
-
-                            // Incluir cualquier hora con reporte de nadador en ese día
-                            const daySwimmerLogs = relevantLogs.filter(l => {
-                              const lTs = parseLogTimestamp(l);
-                              return lTs > 0 && new Date(lTs).toISOString().split('T')[0] === dStr;
-                            });
-                            daySwimmerLogs.forEach(sl => {
-                              const rawH = sl.horaNado || sl.hora;
-                              if (rawH) {
-                                const hNum = parseInt(cleanHourString(rawH).split(':')[0], 10);
-                                if (!isNaN(hNum) && !sampleHours.includes(hNum)) sampleHours.push(hNum);
-                              }
-                            });
-                            sampleHours.sort((a, b) => a - b);
-
-                            sampleHours.forEach(hVal => {
-                              const hClean = `${String(hVal).padStart(2, '0')}:00`;
-                              const slotTs = new Date(`${dStr}T${hClean}:00`).getTime();
-
-                              let rawSat = 0.25;
-                              let satTemp = 21.5;
-                              if (rawMarineData && rawMarineData.hourly && Array.isArray(rawMarineData.hourly.time)) {
-                                const targetIso = `${dStr}T${hClean}`;
-                                const mIdx = rawMarineData.hourly.time.indexOf(targetIso);
-                                if (mIdx !== -1) {
-                                  rawSat = parseFloat(rawMarineData.hourly.wave_height?.[mIdx] || 0.25) || 0.25;
-                                  satTemp = parseFloat(rawMarineData.hourly.sea_surface_temperature?.[mIdx] || 21.5) || 21.5;
-                                }
-                              }
-                              const ourApp = parseFloat((rawSat * factorRatio).toFixed(2));
-
-                              // Boya Real
-                              let bWave = null;
-                              let bTemp = null;
-                              let bWind = null;
-
-                              const matchedHourly = boyaRealHourlyHistory.find(b => {
-                                if (b.iso) {
-                                  const bTs = new Date(b.iso).getTime();
-                                  if (!isNaN(bTs) && Math.abs(bTs - slotTs) <= 45 * 60 * 1000) return true;
-                                }
-                                if (b.fechaHora) {
-                                  const cleanFh = String(b.fechaHora).trim().replace(' ', 'T');
-                                  const bTs = new Date(cleanFh.length === 16 ? `${cleanFh}:00` : cleanFh).getTime();
-                                  if (!isNaN(bTs) && Math.abs(bTs - slotTs) <= 45 * 60 * 1000) return true;
-                                }
-                                if (b.fecha && b.hora) {
-                                  const cleanH = cleanHourString(b.hora);
-                                  const bTs = new Date(`${b.fecha}T${cleanH}:00`).getTime();
-                                  if (!isNaN(bTs) && Math.abs(bTs - slotTs) <= 45 * 60 * 1000) return true;
-                                }
-                                return false;
-                              });
-
-                              if (matchedHourly) {
-                                if (matchedHourly.altura !== null && !isNaN(matchedHourly.altura)) bWave = parseBoyaNum(matchedHourly.altura, 0.01, 2.5);
-                                if (matchedHourly.tempAgua !== null && !isNaN(matchedHourly.tempAgua)) bTemp = parseBoyaNum(matchedHourly.tempAgua, 10, 35);
-                                if (matchedHourly.vientoKnots !== null && !isNaN(matchedHourly.vientoKnots)) bWind = parseBoyaNum(matchedHourly.vientoKnots, 0, 60);
-                              }
-
-                              if (bWave === null) {
-                                const matchedLog = relevantLogs.find(l => {
-                                  const lTs = parseLogTimestamp(l);
-                                  return Math.abs(lTs - slotTs) <= 45 * 60 * 1000;
-                                });
-                                if (matchedLog) {
-                                  const buoyInfo = getBuoyReadingForLog(matchedLog);
-                                  bWave = parseBoyaNum(buoyInfo.height || matchedLog.boyaAltura, 0.01, 2.5);
-                                  if (bTemp === null) bTemp = parseBoyaNum(matchedLog.boyaTemp || latestBuoyTemp, 10, 35);
-                                  if (bWind === null) bWind = parseBoyaNum(matchedLog.boyaVientoKnots || matchedLog.boyaViento, 0, 60);
-                                }
-                              }
-
-                              // Nadadores
-                              let swWave = null;
-                              let swName = 'Nadador';
-                              let swNotes = '';
-                              const swLog = relevantLogs.find(l => {
-                                const origLower = String(l.origenDato || '').toLowerCase();
-                                const isSw = origLower.includes('nadador') || origLower.includes('admin') || origLower.includes('calibraci') || (l.sensaciones && String(l.sensaciones).includes('[Nombre:'));
-                                if (!isSw) return false;
-                                const lTs = parseLogTimestamp(l);
-                                return Math.abs(lTs - slotTs) <= 45 * 60 * 1000;
-                              });
-
-                              if (swLog) {
-                                const rawW = swLog.realOlas || swLog.orillaOlaNadador;
-                                if (rawW) swWave = swimmerScaleToMeters(rawW);
-                                const sens = String(swLog.sensaciones || '');
-                                if (sens.includes('[Nombre:')) {
-                                  const m = sens.match(/\[Nombre:\s*([^|\]]+)/);
-                                  if (m && m[1]) swName = m[1].trim();
-                                } else if (String(swLog.origenDato || '').includes('Admin')) {
-                                  swName = 'Admin (Calibración)';
-                                }
-                                swNotes = sens;
-                              }
-
-                              rawContinuousPoints.push({
-                                id: `past-${dOff}-${hVal}`,
-                                timestamp: slotTs,
-                                isPast: true,
-                                label: `${dPrefix} ${hClean}`,
-                                dateStr: dStr,
-                                hourStr: hClean,
-                                rawSatWave: parseFloat(rawSat.toFixed(2)),
-                                ourAppWave: parseFloat(ourApp.toFixed(2)),
-                                buoyWave: bWave !== null ? parseFloat(bWave.toFixed(2)) : null,
-                                swimmerWave: swWave !== null ? parseFloat(swWave.toFixed(2)) : null,
-                                swimmerName: swName,
-                                swimmerNotes: swNotes,
-                                satTemp: parseFloat(satTemp.toFixed(1)),
-                                ourAppTemp: parseFloat(satTemp.toFixed(1)),
-                                buoyTemp: bTemp !== null ? parseFloat(bTemp.toFixed(1)) : parseFloat((satTemp - 0.4).toFixed(1)),
-                                satWind: 6.5,
-                                ourAppWind: 6.5,
-                                buoyWind: bWind !== null ? parseFloat(bWind.toFixed(1)) : null
-                              });
-                            });
-                          });
-                        }
-
-                        if (beachData && Array.isArray(beachData) && beachData.length > 0) {
+                        // Mapa rápido de beachData por YYYY-MM-DD HH:00 para enriquecer últimos 4 días
+                        const beachHourMap = {};
+                        if (beachData && Array.isArray(beachData)) {
                           const dayDates = [
                             getYesterdayIsoString(),
                             getIsoDateString(),
-                            new Date(nowTs + 86400000).toISOString().split('T')[0],
-                            new Date(nowTs + 2 * 86400000).toISOString().split('T')[0]
+                            getIsoDateString(new Date(nowTs + 86400000)),
+                            getIsoDateString(new Date(nowTs + 2 * 86400000))
                           ];
-
                           beachData.forEach((dayObj, dIdx) => {
-                            const dStr = dayDates[dIdx] || getIsoDateString();
-                            const dPrefix = dIdx === 0 ? 'Ayer' : dIdx === 1 ? 'Hoy' : dIdx === 2 ? 'Mañana' : 'Pasado';
-
-                            if (dayObj && Array.isArray(dayObj.hourly)) {
+                            const dKey = dayDates[dIdx];
+                            if (dKey && dayObj && Array.isArray(dayObj.hourly)) {
                               dayObj.hourly.forEach((hItem, hIdx) => {
-                                const hClean = cleanHourString(hItem.time || `${hIdx}:00`);
-                                const slotTs = new Date(`${dStr}T${hClean}:00`).getTime();
-                                const isPast = slotTs <= nowTs;
-
-                                // Oleaje
-                                const rawSat = parseFloat(hItem.rawSwellH || hItem.swellH || 0.25) || 0.25;
-                                let ourApp = parseFloat(hItem.swellH || 0.20) || 0.20;
-                                if (chartBeach !== selectedBeach) {
-                                  const factorRatio = (chartBeach === 'malagueta' || chartBeach === 'pedregalejo') ? 0.70 : (chartBeach === 'los_alamos' || chartBeach === 'bajondillo') ? 1.05 : 0.90;
-                                  ourApp = parseFloat((rawSat * factorRatio).toFixed(2));
-                                }
-
-                                // Viento y Temperatura
-                                const satWind = parseFloat(hItem.windS || 6.5) || 6.5;
-                                const satTemp = parseFloat(dayObj.temps?.water || 21.5) || 21.5;
-
-                                // Boya Real (solo en horas pasadas)
-                                let bWave = null;
-                                let bTemp = null;
-                                let bWind = null;
-
-                                if (isPast) {
-                                  // 1. Prioridad: Telemetría horaria oficial de REGISTRO_BOYA_REAL (Hito 45/47)
-                                  const matchedHourly = boyaRealHourlyHistory.find(b => {
-                                    if (b.iso) {
-                                      const bTs = new Date(b.iso).getTime();
-                                      if (!isNaN(bTs) && Math.abs(bTs - slotTs) <= 45 * 60 * 1000) return true;
-                                    }
-                                    if (b.fechaHora) {
-                                      const cleanFh = String(b.fechaHora).trim().replace(' ', 'T');
-                                      const bTs = new Date(cleanFh.length === 16 ? `${cleanFh}:00` : cleanFh).getTime();
-                                      if (!isNaN(bTs) && Math.abs(bTs - slotTs) <= 45 * 60 * 1000) return true;
-                                    }
-                                    if (b.fecha && b.hora) {
-                                      const cleanH = cleanHourString(b.hora);
-                                      const bTs = new Date(`${b.fecha}T${cleanH}:00`).getTime();
-                                      if (!isNaN(bTs) && Math.abs(bTs - slotTs) <= 45 * 60 * 1000) return true;
-                                    }
-                                    return false;
-                                  });
-
-                                  if (matchedHourly) {
-                                    if (matchedHourly.altura !== null && !isNaN(matchedHourly.altura)) {
-                                      bWave = parseBoyaNum(matchedHourly.altura, 0.01, 2.5);
-                                    }
-                                    if (matchedHourly.tempAgua !== null && !isNaN(matchedHourly.tempAgua)) {
-                                      bTemp = parseBoyaNum(matchedHourly.tempAgua, 10, 35);
-                                    }
-                                    if (matchedHourly.vientoKnots !== null && !isNaN(matchedHourly.vientoKnots)) {
-                                      bWind = parseBoyaNum(matchedHourly.vientoKnots, 0, 60);
-                                    }
-                                  }
-
-                                  // 2. Respaldo: Registros manuales de calibración de Admin o lectura en vivo de Ahora
-                                  if (bWave === null) {
-                                    const matchedLog = relevantLogs.find(l => {
-                                      const lTs = parseLogTimestamp(l);
-                                      return Math.abs(lTs - slotTs) <= 45 * 60 * 1000;
-                                    });
-
-                                    if (matchedLog) {
-                                      const buoyInfo = getBuoyReadingForLog(matchedLog);
-                                      bWave = parseBoyaNum(buoyInfo.height || matchedLog.boyaAltura, 0.01, 2.5);
-                                      if (bTemp === null) bTemp = parseBoyaNum(matchedLog.boyaTemp || latestBuoyTemp, 10, 35);
-                                      if (bWind === null) bWind = parseBoyaNum(matchedLog.boyaVientoKnots || matchedLog.boyaViento, 0, 60);
-                                    } else if (Math.abs(slotTs - nowTs) <= 60 * 60 * 1000 && latestBuoyHeight) {
-                                      bWave = parseBoyaNum(latestBuoyHeight, 0.01, 2.5);
-                                      if (bTemp === null) bTemp = parseBoyaNum(latestBuoyTemp, 10, 35);
-                                      if (bWind === null) bWind = parseBoyaNum(latestBuoyWindSpeed, 0, 60);
-                                    }
-                                  }
-                                }
-
-                                // Reportes de nadadores
-                                let swWave = null;
-                                let swName = 'Nadador';
-                                let swNotes = '';
-                                const swLog = relevantLogs.find(l => {
-                                  const origLower = String(l.origenDato || '').toLowerCase();
-                                  const isSw = origLower.includes('nadador') || origLower.includes('admin') || origLower.includes('calibraci') || (l.sensaciones && String(l.sensaciones).includes('[Nombre:'));
-                                  if (!isSw) return false;
-                                  const lTs = parseLogTimestamp(l);
-                                  return Math.abs(lTs - slotTs) <= 45 * 60 * 1000;
-                                });
-
-                                if (swLog) {
-                                  const rawW = swLog.realOlas || swLog.orillaOlaNadador;
-                                  if (rawW) swWave = swimmerScaleToMeters(rawW);
-                                  const sens = String(swLog.sensaciones || '');
-                                  if (sens.includes('[Nombre:')) {
-                                    const m = sens.match(/\[Nombre:\s*([^|\]]+)/);
-                                    if (m && m[1]) swName = m[1].trim();
-                                  } else if (String(swLog.origenDato || '').includes('Admin')) {
-                                    swName = 'Admin (Calibración)';
-                                  }
-                                  swNotes = sens;
-                                }
-
-                                rawContinuousPoints.push({
-                                  id: `pt-${dIdx}-${hIdx}`,
-                                  timestamp: slotTs,
-                                  isPast,
-                                  label: `${dPrefix} ${hClean}`,
-                                  dateStr: dStr,
-                                  hourStr: hClean,
-                                  rawSatWave: parseFloat(rawSat.toFixed(2)),
-                                  ourAppWave: parseFloat(ourApp.toFixed(2)),
-                                  buoyWave: bWave !== null ? parseFloat(bWave.toFixed(2)) : null,
-                                  swimmerWave: swWave !== null ? parseFloat(swWave.toFixed(2)) : null,
-                                  swimmerName: swName,
-                                  swimmerNotes: swNotes,
-                                  satTemp: parseFloat(satTemp.toFixed(1)),
-                                  ourAppTemp: parseFloat(satTemp.toFixed(1)),
-                                  buoyTemp: bTemp !== null ? parseFloat(bTemp.toFixed(1)) : (isPast ? parseFloat((satTemp - 0.4).toFixed(1)) : null),
-                                  satWind: parseFloat(satWind.toFixed(1)),
-                                  ourAppWind: parseFloat(satWind.toFixed(1)),
-                                  buoyWind: bWind !== null ? parseFloat(bWind.toFixed(1)) : null
-                                });
+                                const hC = cleanHourString(hItem.time || `${hIdx}:00`);
+                                beachHourMap[`${dKey}T${hC}`] = { item: hItem, dayWaterTemp: dayObj.temps?.water };
                               });
                             }
                           });
                         }
 
-                        // Fallback defensivo a logs históricos si beachData aún no estuviera lista
-                        if (rawContinuousPoints.length === 0) {
-                          relevantLogs.forEach((item, idx) => {
-                            const ts = parseLogTimestamp(item);
-                            const dObj = new Date(ts);
-                            const hClean = cleanHourString(item.horaNado || item.hora || item.timestamp);
-                            const dateFmt = formatFriendlyDate(dObj).split(',')[0];
-                            const label = `${dateFmt} ${hClean}`;
-                            const rawSat = parseFloat(item.modelEcmwfOlas || item.prevOlaSat || 0.25) || 0.25;
-                            const ourApp = parseFloat(item.appOlas || item.prevOlaApp || (rawSat * 0.65)) || 0.20;
-                            const buoyInfo = getBuoyReadingForLog(item);
-                            const bH = parseBoyaNum(buoyInfo.height || item.boyaAltura, 0.01, 2.5);
-                            const rawWaveVal = item.realOlas || item.orillaOlaNadador;
-                            const swimmerH = rawWaveVal ? swimmerScaleToMeters(rawWaveVal) : null;
+                        // 1. Generar rejilla horaria uniforme + puntos exactos de reportes de nadadores
+                        const gridAnchor = new Date(pastStartTs);
+                        gridAnchor.setMinutes(0, 0, 0);
+                        const hourRem = gridAnchor.getHours() % stepHours;
+                        if (hourRem !== 0) gridAnchor.setHours(gridAnchor.getHours() - hourRem);
 
-                            rawContinuousPoints.push({
-                              id: `fallback-${idx}`,
-                              timestamp: ts,
-                              isPast: ts <= nowTs,
-                              label,
-                              dateStr: dObj.toISOString().split('T')[0],
-                              hourStr: hClean,
-                              rawSatWave: parseFloat(rawSat.toFixed(2)),
-                              ourAppWave: parseFloat(ourApp.toFixed(2)),
-                              buoyWave: bH !== null ? parseFloat(bH.toFixed(2)) : null,
-                              swimmerWave: swimmerH !== null ? parseFloat(swimmerH.toFixed(2)) : null,
-                              swimmerName: 'Nadador',
-                              swimmerNotes: String(item.sensaciones || ''),
-                              satTemp: 22.5,
-                              ourAppTemp: 22.5,
-                              buoyTemp: 21.6,
-                              satWind: 6.5,
-                              ourAppWind: 6.5,
-                              buoyWind: 4.5
+                        const slotTsList = [];
+                        for (let ts = gridAnchor.getTime(); ts <= futureEndTs; ts += stepHours * 3600000) {
+                          if (ts >= pastStartTs) slotTsList.push(ts);
+                        }
+
+                        // Asegurar presencia del punto más cercano a Ahora si queda entre saltos de 3h
+                        const nowRoundedHour = Math.round(nowTs / 3600000) * 3600000;
+                        if (nowRoundedHour >= pastStartTs && nowRoundedHour <= futureEndTs && !slotTsList.some(t => Math.abs(t - nowRoundedHour) < 30 * 60000)) {
+                          slotTsList.push(nowRoundedHour);
+                        }
+
+                        // Insertar marcas de tiempo exactas de reportes reales dentro de la ventana y emparejar cada uno a un único slot
+                        const validSwimmerWithTs = validSwimmerLogs
+                          .map(sl => ({ log: sl, ts: parseLogTimestamp(sl) }))
+                          .filter(entry => entry.ts > 0 && entry.ts >= pastStartTs && entry.ts <= futureEndTs);
+
+                        validSwimmerWithTs.forEach(entry => {
+                          if (!slotTsList.some(t => Math.abs(t - entry.ts) <= 25 * 60000)) {
+                            slotTsList.push(entry.ts);
+                          }
+                        });
+
+                        slotTsList.sort((a, b) => a - b);
+
+                        const slotSwimmerMap = {};
+                        validSwimmerWithTs.forEach(entry => {
+                          let bestIdx = -1;
+                          let bestDiff = Infinity;
+                          slotTsList.forEach((sTs, sIdx) => {
+                            const diff = Math.abs(sTs - entry.ts);
+                            if (diff <= 45 * 60000 && diff < bestDiff) {
+                              bestDiff = diff;
+                              bestIdx = sIdx;
+                            }
+                          });
+                          if (bestIdx !== -1) {
+                            if (!slotSwimmerMap[bestIdx]) slotSwimmerMap[bestIdx] = [];
+                            slotSwimmerMap[bestIdx].push(entry.log);
+                          }
+                        });
+
+                        const dayNamesShort = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+                        const todayIso = getIsoDateString();
+                        const yestIso = getYesterdayIsoString();
+                        const tomIso = getIsoDateString(new Date(nowTs + 86400000));
+
+                        const chartPoints = slotTsList.map((slotTs, idx) => {
+                          const dObj = new Date(slotTs);
+                          const dStr = getIsoDateString(dObj);
+                          const hh = String(dObj.getHours()).padStart(2, '0');
+                          const mm = String(dObj.getMinutes()).padStart(2, '0');
+                          const hClean = `${hh}:${mm}`;
+
+                          // Redondear a hora exacta para buscar en Open-Meteo
+                          const roundedHourObj = new Date(Math.round(slotTs / 3600000) * 3600000);
+                          const rIso = `${getIsoDateString(roundedHourObj)}T${String(roundedHourObj.getHours()).padStart(2, '0')}:00`;
+
+                          let rawSat = 0.25;
+                          let satTemp = 21.5;
+                          let satWind = 6.5;
+                          let waveDir = 110;
+                          let windDir = 110;
+
+                          const bSlot = beachHourMap[rIso];
+                          if (bSlot && bSlot.item) {
+                            const bRawSat = Number(bSlot.item.rawSwellH ?? bSlot.item.swellH);
+                            if (!isNaN(bRawSat)) rawSat = bRawSat;
+                            const bWindSpd = Number(bSlot.item.windS);
+                            if (bSlot.item.windS !== '-' && bSlot.item.windS !== '' && bSlot.item.windS != null && !isNaN(bWindSpd)) {
+                              satWind = bWindSpd;
+                            }
+                            const bWaterT = Number(bSlot.dayWaterTemp);
+                            if (!isNaN(bWaterT)) satTemp = bWaterT;
+                            if (bSlot.item.swellDir !== '-' && bSlot.item.swellDir != null && !isNaN(Number(bSlot.item.swellDir))) {
+                              waveDir = Number(bSlot.item.swellDir);
+                            }
+                            if (bSlot.item.windDir !== '-' && bSlot.item.windDir != null && !isNaN(Number(bSlot.item.windDir))) {
+                              windDir = Number(bSlot.item.windDir);
+                            } else {
+                              windDir = waveDir;
+                            }
+                          }
+
+                          if (rawMarineData && rawMarineData.hourly && Array.isArray(rawMarineData.hourly.time)) {
+                            const mIdx = rawMarineData.hourly.time.indexOf(rIso);
+                            if (mIdx !== -1) {
+                              if (!bSlot) {
+                                const mWave = Number(rawMarineData.hourly.wave_height?.[mIdx]);
+                                if (!isNaN(mWave)) rawSat = mWave;
+                              }
+                              const sstM = rawMarineData.hourly.sea_surface_temperature?.[mIdx];
+                              if (sstM !== undefined && sstM !== null && !isNaN(Number(sstM))) satTemp = parseFloat(Number(sstM).toFixed(1));
+                              if (rawMarineData.hourly.wave_direction?.[mIdx] != null) waveDir = rawMarineData.hourly.wave_direction[mIdx];
+                            }
+                          }
+
+                          if ((!bSlot || bSlot.item?.windS === '-') && rawWeatherData && rawWeatherData.hourly && Array.isArray(rawWeatherData.hourly.time)) {
+                            const wIdx = rawWeatherData.hourly.time.indexOf(rIso);
+                            if (wIdx !== -1) {
+                              const wKmh = rawWeatherData.hourly.wind_speed_10m?.[wIdx];
+                              if (wKmh !== undefined && wKmh !== null && !isNaN(Number(wKmh))) {
+                                satWind = parseFloat((Number(wKmh) / 1.852).toFixed(1));
+                              }
+                              if (rawWeatherData.hourly.wind_direction_10m?.[wIdx] != null) {
+                                windDir = rawWeatherData.hourly.wind_direction_10m[wIdx];
+                              }
+                            }
+                          }
+
+                          const isPast = slotTs <= nowTs;
+
+                          // Boya Real (solo horas pasadas o en curso)
+                          let bWave = null;
+                          let bTemp = null;
+                          let bWind = null;
+
+                          if (slotTs <= nowTs + 30 * 60000) {
+                            const matchedHourly = boyaRealHourlyHistory.find(b => {
+                              if (b.iso) {
+                                const bTs = new Date(b.iso).getTime();
+                                if (!isNaN(bTs) && Math.abs(bTs - slotTs) <= 45 * 60000) return true;
+                              }
+                              if (b.fechaHora) {
+                                const cleanFh = String(b.fechaHora).trim().replace(' ', 'T');
+                                const bTs = new Date(cleanFh.length === 16 ? `${cleanFh}:00` : cleanFh).getTime();
+                                if (!isNaN(bTs) && Math.abs(bTs - slotTs) <= 45 * 60000) return true;
+                              }
+                              if (b.fecha && b.hora) {
+                                const cleanH = cleanHourString(b.hora);
+                                const bTs = new Date(`${b.fecha}T${cleanH}:00`).getTime();
+                                if (!isNaN(bTs) && Math.abs(bTs - slotTs) <= 45 * 60000) return true;
+                              }
+                              return false;
                             });
-                          });
-                        }
 
-                        // Filtrar por rango temporal
-                        let chartPoints = [];
-                        if (chartRange === '24h') {
-                          chartPoints = rawContinuousPoints.filter(p => p.timestamp >= nowTs - 12 * 3600 * 1000 && p.timestamp <= nowTs + 12 * 3600 * 1000);
-                        } else if (chartRange === '3d') {
-                          chartPoints = rawContinuousPoints.filter(p => {
-                            const hNum = parseInt((p.hourStr || '0').split(':')[0]);
-                            return p.timestamp >= nowTs - 28 * 3600 * 1000 && p.timestamp <= nowTs + 44 * 3600 * 1000 && (hNum % 2 === 0);
-                          });
-                        } else if (chartRange === '7d') {
-                          chartPoints = rawContinuousPoints.filter(p => {
-                            const hNum = parseInt((p.hourStr || '0').split(':')[0]);
-                            return (hNum % 3 === 0 || p.swimmerWave !== null);
-                          });
-                        } else {
-                          chartPoints = rawContinuousPoints;
-                        }
+                            if (matchedHourly) {
+                              if (matchedHourly.altura !== null && !isNaN(matchedHourly.altura)) bWave = parseBoyaNum(matchedHourly.altura, 0.01, 2.5);
+                              if (matchedHourly.tempAgua !== null && !isNaN(matchedHourly.tempAgua)) bTemp = parseBoyaNum(matchedHourly.tempAgua, 10, 35);
+                              if (matchedHourly.vientoKnots !== null && !isNaN(matchedHourly.vientoKnots)) bWind = parseBoyaNum(matchedHourly.vientoKnots, 0, 60);
+                            }
 
-                        chartPoints.sort((a, b) => a.timestamp - b.timestamp);
+                            if (bWave === null) {
+                              const matchedLog = relevantLogs.find(l => Math.abs(parseLogTimestamp(l) - slotTs) <= 45 * 60000);
+                              if (matchedLog) {
+                                const buoyInfo = getBuoyReadingForLog(matchedLog);
+                                bWave = parseBoyaNum(buoyInfo.height || matchedLog.boyaAltura, 0.01, 2.5);
+                                if (bTemp === null) bTemp = parseBoyaNum(matchedLog.boyaTemp, 10, 35);
+                                if (bWind === null) bWind = parseBoyaNum(matchedLog.boyaVientoKnots || matchedLog.boyaViento, 0, 60);
+                              } else if (Math.abs(slotTs - nowTs) <= 60 * 60000 && latestBuoyHeight) {
+                                bWave = parseBoyaNum(latestBuoyHeight, 0.01, 2.5);
+                                if (bTemp === null) bTemp = parseBoyaNum(latestBuoyTemp, 10, 35);
+                                if (bWind === null) bWind = parseBoyaNum(latestBuoyWindSpeed, 0, 60);
+                              }
+                            }
+                          }
 
-                        if (chartPoints.length < 5 && rawContinuousPoints.length > 0) {
-                          chartPoints = rawContinuousPoints.slice(0, 36);
-                        }
+                          // Nuestra App Calibrada con el Motor Oficial de 10 Sectores
+                          const windKnotsForCalc = bWind !== null ? bWind : satWind;
+                          const scaleFactor = getBoyaScaleFactor(chartBeach, waveDir, windDir, windKnotsForCalc, satTemp);
+                          let ourApp = parseFloat((rawSat * scaleFactor).toFixed(2));
+                          if (chartBeach === selectedBeach && bSlot && bSlot.item && bSlot.item.swellH !== undefined && !isNaN(Number(bSlot.item.swellH))) {
+                            ourApp = Number(bSlot.item.swellH);
+                          }
 
-                        // Localizar el punto más cercano a "Ahora"
+                          // Reportes de Nadadores (emparejados al slot único y excluyendo descartados)
+                          let swWave = null;
+                          let swName = 'Nadador';
+                          let swNotes = '';
+                          const slotSwLogs = slotSwimmerMap[idx] || [];
+                          if (slotSwLogs.length > 0) {
+                            const parsedSws = slotSwLogs.map(sItem => {
+                              const rawW = sItem.realOlas || sItem.orillaOlaNadador;
+                              const wVal = rawW ? swimmerScaleToMeters(rawW) : null;
+                              const sens = String(sItem.sensaciones || '');
+                              const pSens = parseSwimmerSensaciones(sens);
+                              let nameVal = 'Nadador';
+                              if (pSens.nombre && pSens.nombre !== 'Anónimo') {
+                                nameVal = pSens.nombre;
+                              } else if (String(sItem.origenDato || '').includes('Admin')) {
+                                nameVal = 'Admin (Calibración)';
+                              }
+                              return { wVal, nameVal, notesVal: pSens.comentario || sens };
+                            }).filter(x => x.wVal !== null);
+
+                            if (parsedSws.length > 0) {
+                              const avgSw = parsedSws.reduce((acc, x) => acc + x.wVal, 0) / parsedSws.length;
+                              swWave = parseFloat(avgSw.toFixed(2));
+                              swName = parsedSws.length > 1 ? `${parsedSws[0].nameVal} (+${parsedSws.length - 1})` : parsedSws[0].nameVal;
+                              swNotes = parsedSws.map(x => x.notesVal).filter(Boolean).join(' · ');
+                            }
+                          }
+
+                          const dPrefix = dStr === todayIso ? 'Hoy' : dStr === yestIso ? 'Ayer' : dStr === tomIso ? 'Mañana' : `${dayNamesShort[dObj.getDay()]} ${dObj.getDate()}/${dObj.getMonth() + 1}`;
+
+                          return {
+                            id: `chart-${idx}-${slotTs}`,
+                            timestamp: slotTs,
+                            isPast,
+                            label: `${dPrefix} ${hClean}`,
+                            dateStr: dStr,
+                            hourStr: hClean,
+                            rawSatWave: parseFloat(rawSat.toFixed(2)),
+                            ourAppWave: parseFloat(ourApp.toFixed(2)),
+                            buoyWave: bWave !== null ? parseFloat(bWave.toFixed(2)) : null,
+                            swimmerWave: swWave !== null ? parseFloat(swWave.toFixed(2)) : null,
+                            swimmerName: swName,
+                            swimmerNotes: swNotes,
+                            satTemp: parseFloat(satTemp.toFixed(1)),
+                            ourAppTemp: parseFloat(satTemp.toFixed(1)),
+                            buoyTemp: bTemp !== null ? parseFloat(bTemp.toFixed(1)) : (isPast ? parseFloat((satTemp - 0.4).toFixed(1)) : null),
+                            satWind: parseFloat(satWind.toFixed(1)),
+                            ourAppWind: parseFloat(satWind.toFixed(1)),
+                            buoyWind: bWind !== null ? parseFloat(bWind.toFixed(1)) : null
+                          };
+                        });
+
+                        // Índice más cercano a Ahora para el tooltip por defecto
                         let nowIdx = -1;
                         let minNowDiff = Infinity;
                         chartPoints.forEach((p, idx) => {
@@ -8608,15 +8629,38 @@ export default function App() {
                           }
                         });
 
-                        // Geometría y Escala SVG
-                        const W = 620;
-                        const H = 260;
-                        const padL = 40;
-                        const padR = 20;
+                        // Geometría SVG Lineal en el Tiempo: Eje Y fijo a la izq + Lienzo Deslizable con AHORA clavado al 75% (3/4)
+                        const effectiveV = Math.max(260, chartViewportWidth || 560);
+                        const yAxisW = 46;
+                        const H = 264;
+                        const padL = 16;
+                        const padR = 16;
                         const padT = 32;
-                        const padB = 40;
-                        const plotW = W - padL - padR;
+                        const padB = 42;
                         const plotH = H - padT - padB;
+
+                        const pxPerHour = (effectiveV * 0.25 - padR) / futureHours;
+                        const pastW = Math.max(effectiveV * 0.75, padL + pastHours * pxPerHour);
+                        const W = Math.round(pastW + effectiveV * 0.25);
+
+                        const getXFromTs = (ts) => pastW + ((ts - nowTs) / 3600000) * pxPerHour;
+                        const nowX = pastW;
+
+                        // Marcas de cambio de día (00:00 local) en todo el historial deslizable
+                        const dayMarkers = [];
+                        const firstMidnight = new Date(pastStartTs);
+                        firstMidnight.setHours(0, 0, 0, 0);
+                        for (let mTs = firstMidnight.getTime(); mTs <= futureEndTs; mTs += 86400000) {
+                          if (mTs >= pastStartTs - 3600000) {
+                            const mObj = new Date(mTs);
+                            const mIso = getIsoDateString(mObj);
+                            const xPos = getXFromTs(mTs);
+                            if (xPos >= padL - 10 && xPos <= W - padR) {
+                              const tag = mIso === todayIso ? 'Hoy' : mIso === yestIso ? 'Ayer' : mIso === tomIso ? 'Mañana' : `${dayNamesShort[mObj.getDay()]} ${mObj.getDate()}/${mObj.getMonth() + 1}`;
+                              dayMarkers.push({ ts: mTs, x: xPos, label: tag, isToday: mIso === todayIso });
+                            }
+                          }
+                        }
 
                         let minVal = 0;
                         let maxVal = 1.0;
@@ -8658,13 +8702,6 @@ export default function App() {
                           return padT + plotH - ratio * plotH;
                         };
 
-                        const getX = (idx) => {
-                          if (chartPoints.length <= 1) return padL + plotW / 2;
-                          return padL + (idx / (chartPoints.length - 1)) * plotW;
-                        };
-
-                        const nowX = nowIdx >= 0 ? getX(nowIdx) : null;
-
                         const yTicks = [
                           minVal,
                           minVal + (maxVal - minVal) * 0.33,
@@ -8672,52 +8709,50 @@ export default function App() {
                           maxVal
                         ];
 
-                        // 1. Satélite Bruto
-                        const satCoords = chartPoints.map((p, i) => {
+                        const satCoords = chartPoints.map((p) => {
                           const v = chartMetric === 'waves' ? p.rawSatWave : chartMetric === 'temp' ? p.satTemp : p.satWind;
-                          return { x: getX(i), y: getY(v), val: v };
+                          return { x: getXFromTs(p.timestamp), y: getY(v), val: v };
                         });
                         const satPath = satCoords.reduce((acc, c, i) => i === 0 ? `M ${c.x} ${c.y}` : `${acc} L ${c.x} ${c.y}`, '');
 
-                        // 2. Nuestra App Calibrada
-                        const ourAppCoords = chartPoints.map((p, i) => {
+                        const ourAppCoords = chartPoints.map((p) => {
                           const v = chartMetric === 'waves' ? p.ourAppWave : chartMetric === 'temp' ? p.ourAppTemp : p.ourAppWind;
-                          return { x: getX(i), y: getY(v), val: v };
+                          return { x: getXFromTs(p.timestamp), y: getY(v), val: v };
                         });
                         const ourAppPath = ourAppCoords.reduce((acc, c, i) => i === 0 ? `M ${c.x} ${c.y}` : `${acc} L ${c.x} ${c.y}`, '');
                         const ourAppAreaPath = ourAppCoords.length > 0
                           ? `${ourAppPath} L ${ourAppCoords[ourAppCoords.length - 1].x} ${padT + plotH} L ${ourAppCoords[0].x} ${padT + plotH} Z`
                           : '';
 
-                        // 3. Boya Real (solo pasado)
                         const buoyCoords = chartPoints.map((p, i) => {
                           const v = chartMetric === 'waves' ? p.buoyWave : chartMetric === 'temp' ? p.buoyTemp : p.buoyWind;
-                          return (v !== null && p.timestamp <= nowTs + 30 * 60 * 1000) ? { x: getX(i), y: getY(v), val: v, idx: i } : null;
+                          return (v !== null && p.timestamp <= nowTs + 30 * 60000) ? { x: getXFromTs(p.timestamp), y: getY(v), val: v, ts: p.timestamp, idx: i } : null;
                         }).filter(Boolean);
                         const buoyPath = buoyCoords.reduce((acc, c, i) => {
                           if (i === 0) return `M ${c.x} ${c.y}`;
                           const prev = buoyCoords[i - 1];
-                          if (c.idx - prev.idx > 4) {
+                          if (c.ts - prev.ts > 6 * 3600000) {
                             return `${acc} M ${c.x} ${c.y}`;
                           }
                           return `${acc} L ${c.x} ${c.y}`;
                         }, '');
 
-                        // 4. Nadadores
                         const swimmerCoords = chartPoints.map((p, i) => {
                           const v = chartMetric === 'waves' ? p.swimmerWave : null;
-                          return v !== null ? { x: getX(i), y: getY(v), val: v, name: p.swimmerName, notes: p.swimmerNotes, idx: i } : null;
+                          return v !== null ? { x: getXFromTs(p.timestamp), y: getY(v), val: v, name: p.swimmerName, notes: p.swimmerNotes, idx: i } : null;
                         }).filter(Boolean);
 
                         const activePoint = (hoveredChartIndex !== null && chartPoints[hoveredChartIndex])
                           ? chartPoints[hoveredChartIndex] 
                           : (nowIdx >= 0 && chartPoints[nowIdx] ? chartPoints[nowIdx] : chartPoints[chartPoints.length - 1]);
 
+                        const isScrollablePast = W > effectiveV + 20;
+
                         return (
                           <div className="space-y-3">
-                            {/* CONTENEDOR DEL GRÁFICO INTERACTIVO */}
+                            {/* CONTENEDOR DEL GRÁFICO INTERACTIVO CON SCROLL AL PASADO */}
                             <div className="bg-slate-900 text-white p-3 sm:p-4 rounded-2xl shadow-md border border-slate-800 relative overflow-hidden">
-                              {/* Barra Superior de Interruptores de Capa */}
+                              {/* Barra Superior de Interruptores de Capa y Control de Scroll */}
                               <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2.5 pb-2.5 border-b border-slate-800 text-[10px] font-black uppercase tracking-wider">
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   <button
@@ -8775,40 +8810,49 @@ export default function App() {
                                   )}
                                 </div>
 
-                                <span className="text-[9px] text-slate-400 font-semibold hidden sm:inline-block">
-                                  Toca una capa para activar/ocultar
-                                </span>
+                                <div className="flex items-center gap-2 ml-auto">
+                                  {isScrollablePast && (
+                                    <span className="text-[9px] text-sky-300 font-bold normal-case flex items-center gap-1 bg-sky-950/60 border border-sky-500/30 px-2 py-0.5 rounded-full">
+                                      ← Desliza hacia el pasado
+                                    </span>
+                                  )}
+                                  {isScrollablePast && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setHoveredChartIndex(null);
+                                        if (chartScrollRef.current) {
+                                          chartScrollRef.current.scrollTo({
+                                            left: Math.max(0, chartScrollRef.current.scrollWidth - chartScrollRef.current.clientWidth),
+                                            behavior: 'smooth'
+                                          });
+                                        } else {
+                                          setChartSnapTick(t => t + 1);
+                                        }
+                                      }}
+                                      className="text-[9px] font-black text-white bg-indigo-600 hover:bg-indigo-500 px-2 py-0.5 rounded-full transition-colors cursor-pointer normal-case shadow-xs"
+                                      title="Volver suavemente a la vista 75% Pasado / 25% Futuro en Ahora"
+                                    >
+                                      Ir a Ahora ⇥
+                                    </button>
+                                  )}
+                                </div>
                               </div>
 
-                              {/* SVG RESPONSIVO */}
-                              <div className="w-full relative">
+                              {/* EJE Y FIJO A LA IZQUIERDA + LIENZO SVG DESLIZABLE */}
+                              <div className="w-full flex items-stretch relative">
+                                {/* Columna fija izquierda: Etiquetas del Eje Y */}
                                 <svg
-                                  viewBox={`0 0 ${W} ${H}`}
-                                  className="w-full h-auto overflow-visible select-none"
+                                  width={yAxisW}
+                                  height={H}
+                                  className="shrink-0 select-none bg-slate-900 z-10"
                                 >
-                                  <defs>
-                                    <linearGradient id="appAreaGradient" x1="0" y1="0" x2="0" y2="1">
-                                      <stop offset="0%" stopColor="#c084fc" stopOpacity="0.28" />
-                                      <stop offset="100%" stopColor="#c084fc" stopOpacity="0.0" />
-                                    </linearGradient>
-                                  </defs>
-
-                                  {/* Líneas Guía Horizontales (Eje Y) */}
                                   {yTicks.map((tVal, tIdx) => {
                                     const yPos = getY(tVal);
                                     return (
-                                      <g key={`ytick-${tIdx}`}>
-                                        <line
-                                          x1={padL}
-                                          y1={yPos}
-                                          x2={W - padR}
-                                          y2={yPos}
-                                          stroke="#334155"
-                                          strokeDasharray="3 3"
-                                          strokeWidth="1"
-                                        />
+                                      <g key={`yaxis-${tIdx}`}>
                                         <text
-                                          x={padL - 6}
+                                          x={yAxisW - 6}
                                           y={yPos + 3.5}
                                           fill="#94a3b8"
                                           fontSize="9"
@@ -8817,146 +8861,239 @@ export default function App() {
                                         >
                                           {chartMetric === 'waves' ? tVal.toFixed(2) : tVal.toFixed(0)}{unitStr}
                                         </text>
+                                        <line
+                                          x1={yAxisW - 3}
+                                          y1={yPos}
+                                          x2={yAxisW}
+                                          y2={yPos}
+                                          stroke="#475569"
+                                          strokeWidth="1"
+                                        />
                                       </g>
                                     );
                                   })}
+                                </svg>
 
-                                  {/* Zona de Pasado / Futuro dividida por "AHORA" */}
-                                  {nowX !== null && (
+                                {/* Viewport con scroll horizontal hacia el pasado */}
+                                <div
+                                  ref={chartScrollRef}
+                                  className="flex-1 min-w-0 overflow-x-auto overflow-y-hidden"
+                                  style={{ WebkitOverflowScrolling: 'touch' }}
+                                >
+                                  <svg
+                                    width={W}
+                                    height={H}
+                                    className="block select-none"
+                                  >
+                                    <defs>
+                                      <linearGradient id="appAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stopColor="#c084fc" stopOpacity="0.28" />
+                                        <stop offset="100%" stopColor="#c084fc" stopOpacity="0.0" />
+                                      </linearGradient>
+                                    </defs>
+
+                                    {/* Líneas Guía Horizontales (Eje Y) */}
+                                    {yTicks.map((tVal, tIdx) => {
+                                      const yPos = getY(tVal);
+                                      return (
+                                        <line
+                                          key={`ytick-${tIdx}`}
+                                          x1={0}
+                                          y1={yPos}
+                                          x2={W - padR}
+                                          y2={yPos}
+                                          stroke="#334155"
+                                          strokeDasharray="3 3"
+                                          strokeWidth="1"
+                                        />
+                                      );
+                                    })}
+
+                                    {/* Zona de Pasado / Futuro dividida por "AHORA" */}
                                     <g>
                                       <rect
-                                        x={padL}
+                                        x={0}
                                         y={padT}
-                                        width={Math.max(0, nowX - padL)}
+                                        width={Math.max(0, nowX)}
                                         height={plotH}
                                         fill="#0f172a"
                                         opacity="0.35"
                                       />
                                       <text
-                                        x={padL + 6}
+                                        x={Math.max(padL, nowX - 8)}
                                         y={padT + 12}
-                                        fill="#64748b"
+                                        fill="#94a3b8"
+                                        fontSize="7.5"
+                                        fontWeight="bold"
+                                        textAnchor="end"
+                                        letterSpacing="0.4"
+                                      >
+                                        {effectiveV < 380 ? '← PASADO (75%)' : (isScrollablePast ? '← PASADO (DESLIZABLE) — 75% VISOR' : 'PASADO — 75% DEL ESPACIO')}
+                                      </text>
+                                      <text
+                                        x={nowX + 6}
+                                        y={padT + 12}
+                                        fill="#818cf8"
                                         fontSize="7.5"
                                         fontWeight="bold"
                                         textAnchor="start"
-                                        letterSpacing="0.5"
+                                        letterSpacing="0.4"
                                       >
-                                        PASADO (AUDITORÍA)
+                                        {effectiveV < 380 ? 'FUTURO 25%' : 'FUTURO (25%)'}
                                       </text>
-                                      {nowX + 6 < W - padR && (
-                                        <text
-                                          x={nowX + 6}
-                                          y={padT + 12}
-                                          fill="#818cf8"
-                                          fontSize="7.5"
-                                          fontWeight="bold"
-                                          textAnchor="start"
-                                          letterSpacing="0.5"
-                                        >
-                                          FUTURO (PREVISIÓN)
-                                        </text>
-                                      )}
                                     </g>
-                                  )}
 
-                                  {/* Etiquetas Temporales (Eje X) */}
-                                  {chartPoints.map((p, pIdx) => {
-                                    const step = chartPoints.length > 24 ? 4 : chartPoints.length > 12 ? 2 : 1;
-                                    if (pIdx % step !== 0 && pIdx !== nowIdx) return null;
-                                    const xPos = getX(pIdx);
-                                    const isNowPoint = pIdx === nowIdx;
-                                    return (
-                                      <text
-                                        key={`xtick-${pIdx}`}
-                                        x={xPos}
-                                        y={H - 12}
-                                        fill={isNowPoint ? "#38bdf8" : "#94a3b8"}
-                                        fontSize={isNowPoint ? "9" : "8"}
-                                        fontWeight={isNowPoint ? "900" : "bold"}
-                                        textAnchor="middle"
-                                      >
-                                        {p.hourStr}
-                                      </text>
-                                    );
-                                  })}
+                                    {/* Separadores de cambio de día (00:00 local) */}
+                                    {dayMarkers.map((dm, dmi) => {
+                                      const isNearRight = dm.x > W - 48;
+                                      return (
+                                        <g key={`dm-${dmi}`} className="pointer-events-none">
+                                          <line
+                                            x1={dm.x}
+                                            y1={padT}
+                                            x2={dm.x}
+                                            y2={padT + plotH + 4}
+                                            stroke={dm.isToday ? '#6366f1' : '#334155'}
+                                            strokeWidth="1"
+                                            strokeDasharray="2 2"
+                                          />
+                                          <text
+                                            x={isNearRight ? dm.x - 4 : dm.x + 4}
+                                            y={H - 24}
+                                            fill={dm.isToday ? '#a5b4fc' : '#64748b'}
+                                            fontSize="8"
+                                            fontWeight="900"
+                                            textAnchor={isNearRight ? 'end' : 'start'}
+                                          >
+                                            {dm.label}
+                                          </text>
+                                        </g>
+                                      );
+                                    })}
 
-                                  {/* CAPA 1: 🟠 Satélite Bruto (Discontinua) */}
-                                  {chartLayers.satellite && satPath && (
-                                    <path
-                                      d={satPath}
-                                      fill="none"
-                                      stroke="#fb923c"
-                                      strokeWidth="2"
-                                      strokeDasharray="4 3"
-                                      strokeLinecap="round"
-                                      className="opacity-80"
-                                    />
-                                  )}
+                                    {/* Etiquetas Horarias (Eje X) sin solapamientos */}
+                                    {(() => {
+                                      const nowXPos = nowIdx >= 0 && chartPoints[nowIdx] ? getXFromTs(chartPoints[nowIdx].timestamp) : nowX;
+                                      const labelIntervalHours = chartRange === '24h' ? 3 : 6;
+                                      const tickEls = [];
+                                      let lastLabelX = -Infinity;
+                                      chartPoints.forEach((p, pIdx) => {
+                                        if (pIdx === nowIdx) return;
+                                        const d = new Date(p.timestamp);
+                                        if (d.getMinutes() !== 0 || d.getHours() % labelIntervalHours !== 0) return;
+                                        const xPos = getXFromTs(p.timestamp);
+                                        if (xPos < 16 || xPos > W - 14) return;
+                                        if (Math.abs(xPos - nowXPos) < 30) return;
+                                        if (xPos - lastLabelX < 34) return;
+                                        lastLabelX = xPos;
+                                        tickEls.push(
+                                          <text
+                                            key={`xtick-${pIdx}`}
+                                            x={xPos}
+                                            y={H - 8}
+                                            fill="#94a3b8"
+                                            fontSize="8"
+                                            fontWeight="bold"
+                                            textAnchor="middle"
+                                          >
+                                            {p.hourStr}
+                                          </text>
+                                        );
+                                      });
+                                      if (nowIdx >= 0 && chartPoints[nowIdx]) {
+                                        tickEls.push(
+                                          <text
+                                            key={`xtick-now-${nowIdx}`}
+                                            x={nowXPos}
+                                            y={H - 8}
+                                            fill="#38bdf8"
+                                            fontSize="9"
+                                            fontWeight="900"
+                                            textAnchor="middle"
+                                          >
+                                            {chartPoints[nowIdx].hourStr}
+                                          </text>
+                                        );
+                                      }
+                                      return tickEls;
+                                    })()}
 
-                                  {/* CAPA 2: 🟣 Nuestra App Calibrada (Área sombreada + Línea) */}
-                                  {chartLayers.app && ourAppAreaPath && (
-                                    <path
-                                      d={ourAppAreaPath}
-                                      fill="url(#appAreaGradient)"
-                                      className="pointer-events-none"
-                                    />
-                                  )}
-                                  {chartLayers.app && ourAppPath && (
-                                    <path
-                                      d={ourAppPath}
-                                      fill="none"
-                                      stroke="#c084fc"
-                                      strokeWidth="3"
-                                      strokeLinecap="round"
-                                      className="drop-shadow-sm"
-                                    />
-                                  )}
-
-                                  {/* CAPA 3: 🔵 Boya Real (Línea sólida + Nodos, solo hasta el Ahora) */}
-                                  {chartLayers.buoy && buoyPath && (
-                                    <path
-                                      d={buoyPath}
-                                      fill="none"
-                                      stroke="#38bdf8"
-                                      strokeWidth="2.5"
-                                      strokeLinecap="round"
-                                    />
-                                  )}
-                                  {chartLayers.buoy && buoyCoords.map((c, i) => (
-                                    <circle
-                                      key={`buoy-node-${i}`}
-                                      cx={c.x}
-                                      cy={c.y}
-                                      r="3.5"
-                                      fill="#0284c7"
-                                      stroke="#ffffff"
-                                      strokeWidth="1.5"
-                                    />
-                                  ))}
-
-                                  {/* CAPA 4: 🟢 Nadadores (Balizas Esmeralda 🏊‍♂️) */}
-                                  {chartLayers.swimmers && chartMetric === 'waves' && swimmerCoords.map((c, i) => (
-                                    <g key={`swimmer-node-${i}`} className="cursor-pointer" onClick={() => setHoveredChartIndex(c.idx)}>
-                                      <circle
-                                        cx={c.x}
-                                        cy={c.y}
-                                        r="6"
-                                        fill="#10b981"
-                                        stroke="#ffffff"
+                                    {/* CAPA 1: 🟠 Satélite Bruto (Discontinua) */}
+                                    {chartLayers.satellite && satPath && (
+                                      <path
+                                        d={satPath}
+                                        fill="none"
+                                        stroke="#fb923c"
                                         strokeWidth="2"
-                                        className="animate-pulse"
+                                        strokeDasharray="4 3"
+                                        strokeLinecap="round"
+                                        className="opacity-80"
                                       />
+                                    )}
+
+                                    {/* CAPA 2: 🟣 Nuestra App Calibrada (Área sombreada + Línea) */}
+                                    {chartLayers.app && ourAppAreaPath && (
+                                      <path
+                                        d={ourAppAreaPath}
+                                        fill="url(#appAreaGradient)"
+                                        className="pointer-events-none"
+                                      />
+                                    )}
+                                    {chartLayers.app && ourAppPath && (
+                                      <path
+                                        d={ourAppPath}
+                                        fill="none"
+                                        stroke="#c084fc"
+                                        strokeWidth="3"
+                                        strokeLinecap="round"
+                                        className="drop-shadow-sm"
+                                      />
+                                    )}
+
+                                    {/* CAPA 3: 🔵 Boya Real (Línea sólida + Nodos, solo hasta el Ahora) */}
+                                    {chartLayers.buoy && buoyPath && (
+                                      <path
+                                        d={buoyPath}
+                                        fill="none"
+                                        stroke="#38bdf8"
+                                        strokeWidth="2.5"
+                                        strokeLinecap="round"
+                                      />
+                                    )}
+                                    {chartLayers.buoy && buoyCoords.map((c, i) => (
                                       <circle
+                                        key={`buoy-node-${i}`}
                                         cx={c.x}
                                         cy={c.y}
-                                        r="2.5"
-                                        fill="#ffffff"
+                                        r="3.2"
+                                        fill="#0284c7"
+                                        stroke="#ffffff"
+                                        strokeWidth="1.4"
                                       />
-                                    </g>
-                                  ))}
+                                    ))}
 
-                                  {/* LÍNEA VERTICAL DESTACADA DEL "AHORA" */}
-                                  {nowX !== null && (
+                                    {/* CAPA 4: 🟢 Nadadores (Balizas Esmeralda 🏊‍♂️) */}
+                                    {chartLayers.swimmers && chartMetric === 'waves' && swimmerCoords.map((c, i) => (
+                                      <g key={`swimmer-node-${i}`} className="cursor-pointer" onClick={() => setHoveredChartIndex(c.idx)}>
+                                        <circle
+                                          cx={c.x}
+                                          cy={c.y}
+                                          r="6"
+                                          fill="#10b981"
+                                          stroke="#ffffff"
+                                          strokeWidth="2"
+                                          className="animate-pulse"
+                                        />
+                                        <circle
+                                          cx={c.x}
+                                          cy={c.y}
+                                          r="2.5"
+                                          fill="#ffffff"
+                                        />
+                                      </g>
+                                    ))}
+
+                                    {/* LÍNEA VERTICAL DESTACADA DEL "AHORA" CLAVADA AL 75% DEL VISOR */}
                                     <g className="pointer-events-none">
                                       <line
                                         x1={nowX}
@@ -8989,41 +9126,44 @@ export default function App() {
                                         </text>
                                       </g>
                                     </g>
-                                  )}
 
-                                  {/* Zonas de Interacción Táctil / Scrubber */}
-                                  {chartPoints.map((p, i) => {
-                                    const xPos = getX(i);
-                                    const stepW = plotW / Math.max(1, chartPoints.length);
-                                    return (
-                                      <rect
-                                        key={`hover-zone-${i}`}
-                                        x={xPos - stepW / 2}
-                                        y={padT}
-                                        width={stepW}
-                                        height={plotH}
-                                        fill="transparent"
-                                        className="cursor-pointer hover:fill-white/5"
-                                        onMouseEnter={() => setHoveredChartIndex(i)}
-                                        onClick={() => setHoveredChartIndex(i)}
+                                    {/* Zonas de Interacción Táctil / Scrubber exactas entre marcas de tiempo */}
+                                    {chartPoints.map((p, i) => {
+                                      const cx = getXFromTs(p.timestamp);
+                                      const prevX = i > 0 ? getXFromTs(chartPoints[i - 1].timestamp) : padL;
+                                      const nextX = i < chartPoints.length - 1 ? getXFromTs(chartPoints[i + 1].timestamp) : W - padR;
+                                      const leftBound = i === 0 ? 0 : (prevX + cx) / 2;
+                                      const rightBound = i === chartPoints.length - 1 ? W : (cx + nextX) / 2;
+                                      return (
+                                        <rect
+                                          key={`hover-zone-${i}`}
+                                          x={leftBound}
+                                          y={padT}
+                                          width={Math.max(4, rightBound - leftBound)}
+                                          height={plotH}
+                                          fill="transparent"
+                                          className="cursor-pointer hover:fill-white/5"
+                                          onMouseEnter={() => setHoveredChartIndex(i)}
+                                          onClick={() => setHoveredChartIndex(i)}
+                                        />
+                                      );
+                                    })}
+
+                                    {/* Indicador del Scrubber Seleccionado */}
+                                    {hoveredChartIndex !== null && chartPoints[hoveredChartIndex] && (
+                                      <line
+                                        x1={getXFromTs(chartPoints[hoveredChartIndex].timestamp)}
+                                        y1={padT}
+                                        x2={getXFromTs(chartPoints[hoveredChartIndex].timestamp)}
+                                        y2={padT + plotH}
+                                        stroke="#ffffff"
+                                        strokeDasharray="2 2"
+                                        strokeWidth="1.5"
+                                        className="opacity-70 pointer-events-none"
                                       />
-                                    );
-                                  })}
-
-                                  {/* Indicador del Scrubber Seleccionado */}
-                                  {hoveredChartIndex !== null && chartPoints[hoveredChartIndex] && (
-                                    <line
-                                      x1={getX(hoveredChartIndex)}
-                                      y1={padT}
-                                      x2={getX(hoveredChartIndex)}
-                                      y2={padT + plotH}
-                                      stroke="#ffffff"
-                                      strokeDasharray="2 2"
-                                      strokeWidth="1.5"
-                                      className="opacity-70 pointer-events-none"
-                                    />
-                                  )}
-                                </svg>
+                                    )}
+                                  </svg>
+                                </div>
                               </div>
                             </div>
 
@@ -9049,7 +9189,7 @@ export default function App() {
                                   {(() => {
                                     const truthVal = activePoint.buoyWave !== null ? activePoint.buoyWave : activePoint.swimmerWave;
                                     if (truthVal === null) {
-                                      return <span className="text-[9.5px] text-slate-400 font-medium">Proyección a futuro</span>;
+                                      return <span className="text-[9.5px] text-slate-400 font-medium">{activePoint.isPast ? 'Sin lectura de boya en hora' : 'Proyección a futuro'}</span>;
                                     }
                                     const acc = isForecastAccurate(activePoint.ourAppWave, truthVal);
                                     if (!acc) return null;
@@ -9081,7 +9221,7 @@ export default function App() {
                                     <strong className="text-sm font-black text-purple-200 block mt-0.5">
                                       {chartMetric === 'waves' ? `${activePoint.ourAppWave} m` : chartMetric === 'temp' ? `${activePoint.ourAppTemp} ºC` : `${activePoint.ourAppWind} kn`}
                                     </strong>
-                                    <span className="text-[8px] text-purple-300/80 block">Calibrada en orilla</span>
+                                    <span className="text-[8px] text-purple-300/80 block">Calibrada en orilla (10 sec.)</span>
                                   </div>
 
                                   {/* 3. Boya Real */}
@@ -9094,7 +9234,7 @@ export default function App() {
                                           ? (activePoint.buoyTemp !== null ? `${activePoint.buoyTemp} ºC` : (activePoint.isPast ? '— ºC' : 'No aplica (Futuro)'))
                                           : (activePoint.buoyWind !== null ? `${activePoint.buoyWind} kn` : (activePoint.isPast ? '— kn' : 'No aplica (Futuro)'))}
                                     </strong>
-                                    <span className="text-[8px] text-blue-300/80 block">Puertos del Estado 2056</span>
+                                    <span className="text-[8px] text-blue-300/80 block">Puertos del Estado 1514</span>
                                   </div>
 
                                   {/* 4. Nadador */}
@@ -9175,9 +9315,9 @@ export default function App() {
                                   <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
                                     <span className="text-[8.5px] font-bold text-slate-500 uppercase block">⏱️ Línea Temporal</span>
                                     <strong className="text-sm font-black text-slate-800 block mt-0.5">
-                                      {chartPoints.length} horas
+                                      {pastHours + futureHours}h ({chartPoints.length} pts)
                                     </strong>
-                                    <span className="text-[8px] text-slate-500 block">Continuas (Pasado + Futuro)</span>
+                                    <span className="text-[8px] text-slate-500 block">{rangeCfg.labelDesc}</span>
                                   </div>
                                 </div>
                               );
@@ -9190,103 +9330,800 @@ export default function App() {
 
 
 
-                  {/* PESTAÑA: LABORATORIO DE RE-EVALUACIÓN HISTÓRICA DE REPORTES EN PARALELO (HITO 40) */}
-                  {adminTab === 'reeval_lab' && (
+                  {/* PESTAÑA: ANÁLISIS CRUZADO CUÁDRUPLE POR HORA Y AUDITORÍA INTEGRADA (HITO 49) */}
+                  {adminTab === 'cross_analysis' && (
                     <div className="text-left space-y-4 animate-in fade-in duration-300">
+                      {/* Cabecera y Controles */}
                       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-200 pb-3">
                         <div>
                           <h4 className="text-xs font-black uppercase text-indigo-800 tracking-wider flex items-center gap-1.5">
-                            <RefreshCw size={16} className="text-indigo-600" />
-                            <span>Laboratorio de Re-evaluación Histórica de Reportes en Paralelo</span>
+                            <Activity size={16} className="text-indigo-600" />
+                            <span>Análisis Cruzado y Auditoría de Reportes</span>
                           </h4>
                           <p className="text-[10px] text-slate-500 font-medium mt-0.5">
-                            Re-procesamiento en segundo plano de todos los reportes históricos aplicando el motor oceanográfico v9.4 (Hitos 28-40)
+                            Cruce síncrono oficial: Satélite ECMWF • Motor 10 Sectores App • Boya 1514 • Nadadores Reales
                           </p>
                         </div>
-                        <span className="text-[9px] font-black text-purple-800 bg-purple-100 border border-purple-300 px-2.5 py-1 rounded-full shrink-0">
-                          🔬 Motor Aislado v9.4 (Cero Impacto Web)
-                        </span>
+
+                        {/* Selector de Rango de Fechas */}
+                        <div className="flex bg-slate-100 p-0.5 rounded-xl gap-0.5 self-stretch sm:self-auto flex-wrap">
+                          {[
+                            { id: 'today',     label: 'Hoy' },
+                            { id: 'yesterday', label: 'Ayer' },
+                            { id: 'last_3d',   label: '3 Días' },
+                            { id: 'last_7d',   label: '7 Días' },
+                            { id: 'all',       label: 'Todo' }
+                          ].map(d => (
+                            <button
+                              key={d.id}
+                              type="button"
+                              onClick={() => setCrossDateFilter(d.id)}
+                              className={`flex-1 sm:flex-none px-2.5 py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
+                                crossDateFilter === d.id ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                              }`}
+                            >
+                              {d.label}
+                            </button>
+                          ))}
+                        </div>
                       </div>
 
+                      {/* Selectores de Playa, Métrica y Filtros Rápidos */}
+                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                        {/* Selector de Playa */}
+                        <div className="sm:col-span-5 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                          <label className="block text-[9px] font-black text-slate-500 uppercase mb-1">
+                            Playa de Análisis
+                          </label>
+                          <select
+                            value={crossBeach}
+                            onChange={(e) => setCrossBeach(e.target.value)}
+                            className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-800 outline-none focus:border-indigo-500 cursor-pointer"
+                          >
+                            <option value="misericordia">La Misericordia (Málaga)</option>
+                            <option value="malagueta">La Malagueta (Málaga)</option>
+                            <option value="pedregalejo">Pedregalejo (Málaga)</option>
+                            <option value="los_alamos">Los Álamos (Torremolinos)</option>
+                            <option value="bajondillo">El Bajondillo (Torremolinos)</option>
+                            <option value="cala_del_moral">La Cala del Moral</option>
+                            <option value="rincon_victoria">Rincón de la Victoria</option>
+                          </select>
+                        </div>
+
+                        {/* Selector de Métrica */}
+                        <div className="sm:col-span-4 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                          <label className="block text-[9px] font-black text-slate-500 uppercase mb-1">
+                            Variable Oceanográfica
+                          </label>
+                          <div className="grid grid-cols-3 gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setCrossMetric('waves')}
+                              className={`py-1.5 px-1 rounded-lg text-[10px] font-extrabold transition-all text-center flex items-center justify-center gap-0.5 cursor-pointer ${
+                                crossMetric === 'waves' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                              }`}
+                            >
+                              🌊 Oleaje
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setCrossMetric('temp')}
+                              className={`py-1.5 px-1 rounded-lg text-[10px] font-extrabold transition-all text-center flex items-center justify-center gap-0.5 cursor-pointer ${
+                                crossMetric === 'temp' ? 'bg-blue-600 text-white shadow-xs' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                              }`}
+                            >
+                              🌡️ Agua
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setCrossMetric('wind')}
+                              className={`py-1.5 px-1 rounded-lg text-[10px] font-extrabold transition-all text-center flex items-center justify-center gap-0.5 cursor-pointer ${
+                                crossMetric === 'wind' ? 'bg-cyan-600 text-white shadow-xs' : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+                              }`}
+                            >
+                              💨 Viento
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Filtros Rápidos (Toggles) */}
+                        <div className="sm:col-span-3 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 flex flex-col justify-center gap-1.5">
+                          <label className="flex items-center gap-2 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={crossOnlyWithReports}
+                              onChange={(e) => setCrossOnlyWithReports(e.target.checked)}
+                              className="rounded text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5 cursor-pointer"
+                            />
+                            <span className="text-[10px] font-bold text-slate-700">Solo con Nadadores 🟢</span>
+                          </label>
+                          <label className="flex items-center gap-2 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={crossOnlyAnomalies}
+                              onChange={(e) => setCrossOnlyAnomalies(e.target.checked)}
+                              className="rounded text-amber-600 focus:ring-amber-500 w-3.5 h-3.5 cursor-pointer"
+                            />
+                            <span className="text-[10px] font-bold text-slate-700">Solo Anomalías / Desvíos ⚠️</span>
+                          </label>
+                        </div>
+                      </div>
+
+                      {/* PROCESAMIENTO Y CRUCE CON MOTOR OFICIAL DE 10 SECTORES (HITO 49) */}
                       {(() => {
-                        if (!calibrationHistory || calibrationHistory.length === 0) {
-                          return <p className="text-xs text-slate-500 font-bold p-4 text-center">No hay registros de nado en el historial para re-evaluar.</p>;
+                        const nowTs = Date.now();
+                        const nowDate = new Date();
+
+                        // 1. Delimitar ventana temporal estrictamente histórica según crossDateFilter (Cero horas a futuro)
+                        let startTs = 0;
+                        let endTs = nowTs;
+
+                        const startOfToday = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate()).getTime();
+                        if (crossDateFilter === 'today') {
+                          startTs = startOfToday;
+                          endTs = nowTs;
+                        } else if (crossDateFilter === 'yesterday') {
+                          startTs = startOfToday - 86400000;
+                          endTs = startOfToday - 1;
+                        } else if (crossDateFilter === 'last_3d') {
+                          startTs = startOfToday - 2 * 86400000;
+                          endTs = nowTs;
+                        } else if (crossDateFilter === 'last_7d') {
+                          startTs = startOfToday - 6 * 86400000;
+                          endTs = nowTs;
+                        } else {
+                          startTs = startOfToday - 14 * 86400000;
+                          endTs = nowTs;
                         }
 
-                        const reevalList = calibrationHistory.map(log => {
-                          const swimmerWave = swimmerScaleToMeters(log.realOlas) || parseFloat(log.realOlas) || 0.3;
-                          const appWaveVal = parseFloat(log.appOlas) || 0.3;
-                          const oldScore = parseInt(log.appScore) || 75;
-                          
-                          // Recalcular coincidencia con la matriz no lineal v9.4
-                          const accResult = isForecastAccurate(appWaveVal, swimmerWave);
-                          const diffAbs = Math.abs(appWaveVal - swimmerWave);
-
-                          return {
-                            log,
-                            playa: log.playa || 'misericordia',
-                            fechaHora: log.fechaRegistro || log.fechaHora || log.fecha || 'Hoy',
-                            swimmerWave,
-                            appWaveVal,
-                            oldScore,
-                            isAccurate: accResult ? accResult.isAccurate : diffAbs <= 0.15,
-                            allowedMargin: accResult ? accResult.allowedMargin : 0.10,
-                            sensaciones: log.sensaciones || log.origenDato
-                          };
+                        // 2. Filtrar logs de calibración y reportes de nadadores
+                        const relevantLogs = calibrationHistory.filter(l => {
+                          const orig = String(l.origenDato || '').trim();
+                          if (orig.includes('Alerta') || orig.includes('Copernicus') || orig.includes('[ALERTA_OFICIAL]')) return false;
+                          const bNorm = String(l.playa || '').toLowerCase().replace(/_/g, '').replace(/ /g, '');
+                          const targetNorm = crossBeach.replace(/_/g, '').replace(/ /g, '');
+                          if (bNorm && !bNorm.includes(targetNorm) && !targetNorm.includes(bNorm)) return false;
+                          return true;
                         });
 
-                        const accurateCount = reevalList.filter(item => item.isAccurate).length;
-                        const reevalPct = Math.round((accurateCount / reevalList.length) * 100);
+                        // 3. Generar ranuras horarias completas para la ventana
+                        const dayStepMs = 86400000;
+                        const firstDayTs = new Date(new Date(startTs).getFullYear(), new Date(startTs).getMonth(), new Date(startTs).getDate()).getTime();
+                        const lastDayTs = new Date(new Date(endTs).getFullYear(), new Date(endTs).getMonth(), new Date(endTs).getDate()).getTime();
+
+                        let crossHourlyRows = [];
+
+                        for (let curDay = firstDayTs; curDay <= lastDayTs; curDay += dayStepMs) {
+                          const dObj = new Date(curDay);
+                          const dStr = getIsoDateString(dObj);
+                          const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+                          const dayLabel = `${dayNames[dObj.getDay()]} ${dObj.getDate()}/${dObj.getMonth() + 1}`;
+
+                          for (let h = 0; h < 24; h++) {
+                            const hClean = `${String(h).padStart(2, '0')}:00`;
+                            const slotIso = `${dStr}T${hClean}`;
+                            const slotTs = new Date(`${dStr}T${hClean}:00`).getTime();
+
+                            if (slotTs < startTs || slotTs > endTs) continue;
+
+                            // A. Previsión Satélite (ECMWF)
+                            let satWave = null;
+                            let satTemp = null;
+                            let satWind = null;
+                            let satWaveDir = null;
+                            let satWindDir = null;
+
+                            if (rawMarineData && rawMarineData.hourly && Array.isArray(rawMarineData.hourly.time)) {
+                              const mIdx = rawMarineData.hourly.time.indexOf(slotIso);
+                              if (mIdx !== -1) {
+                                satWave = parseFloat(rawMarineData.hourly.wave_height?.[mIdx] || 0.25) || 0.25;
+                                satTemp = parseFloat(rawMarineData.hourly.sea_surface_temperature?.[mIdx] || 21.5) || 21.5;
+                                satWind = parseFloat(rawMarineData.hourly.wind_speed_10m?.[mIdx] || 6.0) || 6.0;
+                                satWaveDir = rawMarineData.hourly.wave_direction?.[mIdx];
+                                satWindDir = rawMarineData.hourly.wind_direction_10m?.[mIdx];
+                              }
+                            }
+
+                            // B. Boya Real 1514 (Málaga) y Estación Meteo 4505 (Dique Levante)
+                            let buoyWave = null;
+                            let buoyTp = null;
+                            let buoyTemp = null;
+                            let buoyWind = null;
+                            let buoyWindDir = null;
+                            let buoySource = null;
+
+                            const matchedHourly = boyaRealHourlyHistory.find(b => {
+                              if (b.iso) {
+                                const bTs = new Date(b.iso).getTime();
+                                if (!isNaN(bTs) && Math.abs(bTs - slotTs) <= 45 * 60 * 1000) return true;
+                              }
+                              if (b.fechaHora) {
+                                const cleanFh = String(b.fechaHora).trim().replace(' ', 'T');
+                                const bTs = new Date(cleanFh.length === 16 ? `${cleanFh}:00` : cleanFh).getTime();
+                                if (!isNaN(bTs) && Math.abs(bTs - slotTs) <= 45 * 60 * 1000) return true;
+                              }
+                              if (b.fecha && b.hora) {
+                                const cleanH = cleanHourString(b.hora);
+                                const bTs = new Date(`${b.fecha}T${cleanH}:00`).getTime();
+                                if (!isNaN(bTs) && Math.abs(bTs - slotTs) <= 45 * 60 * 1000) return true;
+                              }
+                              return false;
+                            });
+
+                            if (matchedHourly) {
+                              if (matchedHourly.altura !== null && !isNaN(matchedHourly.altura)) buoyWave = parseBoyaNum(matchedHourly.altura, 0.01, 2.5);
+                              if (matchedHourly.periodo !== null && !isNaN(matchedHourly.periodo)) buoyTp = parseBoyaNum(matchedHourly.periodo, 1.0, 20.0);
+                              if (matchedHourly.tempAgua !== null && !isNaN(matchedHourly.tempAgua)) buoyTemp = parseBoyaNum(matchedHourly.tempAgua, 10, 35);
+                              if (matchedHourly.vientoKnots !== null && !isNaN(matchedHourly.vientoKnots)) buoyWind = parseBoyaNum(matchedHourly.vientoKnots, 0, 60);
+                              if (matchedHourly.vientoDir) buoyWindDir = matchedHourly.vientoDir;
+                              buoySource = 'Boya 1514 (Oficial)';
+                            }
+
+                            // Fallback de boya en logs históricos
+                            let matchedLog = null;
+                            if (buoyWave === null) {
+                              matchedLog = relevantLogs.find(l => {
+                                const lTs = parseLogTimestamp(l);
+                                return Math.abs(lTs - slotTs) <= 45 * 60 * 1000;
+                              });
+                              if (matchedLog) {
+                                const buoyInfo = getBuoyReadingForLog(matchedLog);
+                                buoyWave = parseBoyaNum(buoyInfo.height || matchedLog.boyaAltura, 0.01, 2.5);
+                                if (buoyTemp === null) buoyTemp = parseBoyaNum(matchedLog.boyaTemp, 10, 35);
+                                if (buoyWind === null) buoyWind = parseBoyaNum(matchedLog.boyaVientoKnots || matchedLog.boyaViento, 0, 60);
+                                buoySource = 'Log Sheets';
+                              }
+                            }
+
+                            // C. Previsión Calibrada con el Motor Oficial de 10 Sectores (HITO 49: Cero Atajos 0.90)
+                            const waveDirForCalc = satWaveDir || (matchedLog ? (matchedLog.boyaVientoDir || matchedLog.appVientoDir) : 110);
+                            const windDirForCalc = satWindDir || waveDirForCalc;
+                            const windKnotsForCalc = buoyWind !== null ? buoyWind : (satWind !== null ? satWind : 6.5);
+                            const tempForCalc = satTemp || 24;
+
+                            const hourSectorKey = getSectorKeyForHour(crossBeach, waveDirForCalc, windDirForCalc, windKnotsForCalc, tempForCalc);
+                            const hourScaleFactor = getBoyaScaleFactor(crossBeach, waveDirForCalc, windDirForCalc, windKnotsForCalc, tempForCalc);
+                            const hourSectorLabel = hourSectorKey.replace(/_/g, ' ');
+
+                            let appWave = satWave !== null 
+                              ? parseFloat((satWave * hourScaleFactor).toFixed(2)) 
+                              : (matchedLog && matchedLog.appOlas ? parseFloat(matchedLog.appOlas) : null);
+                            let appTemp = satTemp;
+                            let appWind = satWind;
+
+                            // D. Observación Real de Nadadores (Orilla) con soporte Multireporte + Frente B
+                            let swWave = null;
+                            let swName = null;
+                            let swNotes = null;
+                            let swMedusas = null;
+                            let swAgua = null;
+                            let swLogId = null;
+                            let isSwDiscarded = false;
+
+                            const swLogs = relevantLogs.filter(l => {
+                              const origLower = String(l.origenDato || '').toLowerCase();
+                              const isSw = origLower.includes('nadador') || origLower.includes('admin') || origLower.includes('calibraci') || (l.sensaciones && String(l.sensaciones).includes('[Nombre:'));
+                              if (!isSw) return false;
+                              const lTs = parseLogTimestamp(l);
+                              return Math.abs(lTs - slotTs) <= 45 * 60 * 1000;
+                            });
+
+                            const swEntries = swLogs.map((sItem) => {
+                              const sId = String(sItem.idRegistro || sItem.timestamp || sItem.horaNado || sItem.fechaHora || slotIso);
+                              const sDisc = discardedReportIds.includes(sId) || String(sItem.auditStatus || sItem.origenDato || sItem.notas || '').toUpperCase().includes("DESCARTADO");
+                              const rawW = sItem.realOlas || sItem.orillaOlaNadador;
+                              const wVal = rawW ? swimmerScaleToMeters(rawW) : null;
+                              const sens = String(sItem.sensaciones || '');
+                              const parsedDet = parseSwimmerSensaciones(sens);
+                              let nameVal = 'Nadador';
+                              if (parsedDet.nombre && parsedDet.nombre !== 'Anónimo') {
+                                nameVal = parsedDet.nombre;
+                              } else if (String(sItem.origenDato || '').includes('Admin')) {
+                                nameVal = 'Admin';
+                              }
+                              return {
+                                swLogId: sId,
+                                isSwDiscarded: sDisc,
+                                swWave: wVal,
+                                swName: nameVal,
+                                swNotes: parsedDet.comentario || sens,
+                                swMedusas: parsedDet.medusas || null,
+                                swAgua: parsedDet.agua || null
+                              };
+                            });
+
+                            const validWaveEntries = swEntries.filter(e => e.swWave !== null && !e.isSwDiscarded);
+                            const anyWaveEntries = swEntries.filter(e => e.swWave !== null);
+                            const primaryEntry = validWaveEntries[0] || anyWaveEntries[0] || swEntries[0] || null;
+
+                            if (primaryEntry) {
+                              swLogId = primaryEntry.swLogId;
+                              isSwDiscarded = validWaveEntries.length === 0 && anyWaveEntries.length > 0 && primaryEntry.isSwDiscarded;
+                              if (validWaveEntries.length > 0) {
+                                const avgW = validWaveEntries.reduce((acc, e) => acc + e.swWave, 0) / validWaveEntries.length;
+                                swWave = parseFloat(avgW.toFixed(2));
+                              } else if (anyWaveEntries.length > 0) {
+                                swWave = primaryEntry.swWave;
+                              }
+                              swName = primaryEntry.swName;
+                              swNotes = primaryEntry.swNotes;
+                              swMedusas = primaryEntry.swMedusas;
+                              swAgua = primaryEntry.swAgua;
+                            }
+
+                            // E. Cálculo de Desvíos, Factor Real y Filas de Oro (Excluyendo Descartados)
+                            const devSatBuoy = (satWave !== null && buoyWave !== null) ? parseFloat((satWave - buoyWave).toFixed(2)) : null;
+                            const devAppSwimmer = (appWave !== null && swWave !== null && !isSwDiscarded) 
+                              ? parseFloat((appWave - swWave).toFixed(2)) 
+                              : null;
+
+                            // Factor Real Observado: Swimmer / Buoy (solo si el nado no está descartado)
+                            const realEmpiricalFactor = (swWave !== null && buoyWave !== null && buoyWave > 0 && !isSwDiscarded)
+                              ? parseFloat((swWave / buoyWave).toFixed(2))
+                              : null;
+
+                            const isGoldRow = swWave !== null && buoyWave !== null && !isSwDiscarded;
+
+                            // Criterio de Anomalía
+                            let anomalyStatus = 'normal';
+                            const absDevSatBuoy = devSatBuoy !== null ? Math.abs(devSatBuoy) : 0;
+                            const absDevAppSwimmer = devAppSwimmer !== null ? Math.abs(devAppSwimmer) : 0;
+
+                            if (isSwDiscarded) {
+                              anomalyStatus = 'discarded';
+                            } else if (absDevSatBuoy >= 0.35 || absDevAppSwimmer >= 0.30) {
+                              anomalyStatus = 'critical';
+                            } else if (absDevSatBuoy >= 0.18 || absDevAppSwimmer >= 0.15) {
+                              anomalyStatus = 'warning';
+                            } else if (buoyWave === null && swWave === null) {
+                              anomalyStatus = 'no_data';
+                            }
+
+                            crossHourlyRows.push({
+                              id: `cross-${slotIso}`,
+                              slotIso,
+                              slotTs,
+                              isPast: slotTs <= nowTs,
+                              dayLabel,
+                              dStr,
+                              hClean,
+                              satWave,
+                              satTemp,
+                              satWind,
+                              buoyWave,
+                              buoyTp,
+                              buoyTemp,
+                              buoyWind,
+                              buoyWindDir,
+                              buoySource,
+                              appWave,
+                              appTemp,
+                              appWind,
+                              hourScaleFactor,
+                              hourSectorLabel,
+                              swWave,
+                              swName,
+                              swNotes,
+                              swMedusas,
+                              swAgua,
+                              swLogId,
+                              swEntries,
+                              isSwDiscarded,
+                              isGoldRow,
+                              devSatBuoy,
+                              devAppSwimmer,
+                              realEmpiricalFactor,
+                              anomalyStatus,
+                              hasSwimmer: swWave !== null || swEntries.length > 0,
+                              hasBuoy: buoyWave !== null,
+                              hasAnomaly: anomalyStatus === 'warning' || anomalyStatus === 'critical'
+                            });
+                          }
+                        }
+
+                        // Ordenar cronológicamente (lo más reciente arriba para auditoría inmediata)
+                        crossHourlyRows.sort((a, b) => b.slotTs - a.slotTs);
+
+                        // Aplicar filtros activos
+                        let filteredRows = crossHourlyRows;
+                        if (crossOnlyWithReports) {
+                          filteredRows = filteredRows.filter(r => r.hasSwimmer);
+                        }
+                        if (crossOnlyAnomalies) {
+                          filteredRows = filteredRows.filter(r => r.hasAnomaly);
+                        }
+
+                        // Métricas estadísticas agregadas (Excluyendo reportes descartados por error humano)
+                        const rowsWithSatBuoy = crossHourlyRows.filter(r => r.devSatBuoy !== null);
+                        const rowsWithValidAppSwimmer = crossHourlyRows.filter(r => r.devAppSwimmer !== null && !r.isSwDiscarded);
+                        const rowsWithRealFactor = crossHourlyRows.filter(r => r.realEmpiricalFactor !== null && !r.isSwDiscarded);
+                        const totalDiscarded = crossHourlyRows.filter(r => r.isSwDiscarded).length;
+
+                        const maeSatBuoy = rowsWithSatBuoy.length > 0
+                          ? (rowsWithSatBuoy.reduce((acc, r) => acc + Math.abs(r.devSatBuoy), 0) / rowsWithSatBuoy.length).toFixed(2)
+                          : null;
+                        const biasSatBuoy = rowsWithSatBuoy.length > 0
+                          ? (rowsWithSatBuoy.reduce((acc, r) => acc + r.devSatBuoy, 0) / rowsWithSatBuoy.length).toFixed(2)
+                          : null;
+
+                        const maeAppSwimmer = rowsWithValidAppSwimmer.length > 0
+                          ? (rowsWithValidAppSwimmer.reduce((acc, r) => acc + Math.abs(r.devAppSwimmer), 0) / rowsWithValidAppSwimmer.length).toFixed(2)
+                          : null;
+                        const biasAppSwimmer = rowsWithValidAppSwimmer.length > 0
+                          ? (rowsWithValidAppSwimmer.reduce((acc, r) => acc + r.devAppSwimmer, 0) / rowsWithValidAppSwimmer.length).toFixed(2)
+                          : null;
+
+                        const accurateSwimmerCount = rowsWithValidAppSwimmer.filter(r => Math.abs(r.devAppSwimmer) <= 0.12).length;
+                        const swimmerAccuracyPct = rowsWithValidAppSwimmer.length > 0
+                          ? Math.round((accurateSwimmerCount / rowsWithValidAppSwimmer.length) * 100)
+                          : null;
+
+                        const avgEmpiricalFactor = rowsWithRealFactor.length > 0
+                          ? (rowsWithRealFactor.reduce((acc, r) => acc + r.realEmpiricalFactor, 0) / rowsWithRealFactor.length).toFixed(2)
+                          : null;
+
+                        // Obtener el factor activo oficial de Sheets para Levante Suave en esta playa
+                        const activeSectorDef = cloudConfigSectores && cloudConfigSectores[crossBeach]?.sectors;
+                        const officialActiveFactor = (activeSectorDef && activeSectorDef.find(s => s.id === 'levante')?.factor_suave) || 0.70;
 
                         return (
                           <div className="space-y-4">
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                              <div className="bg-indigo-50 border border-indigo-200 p-3 rounded-2xl">
-                                <span className="text-[9px] font-extrabold text-indigo-600 uppercase block">📋 Reportes Analizados</span>
-                                <strong className="text-xl font-black text-indigo-900 block mt-0.5">{reevalList.length}</strong>
-                                <span className="text-[8px] text-indigo-500 font-bold block mt-0.5">Histórico completo de nados</span>
+                            {/* 4 TARJETAS DE SÍNTESIS ESTADÍSTICA Y DIAGNÓSTICO ALGORÍTMICO */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                              {/* Tarjeta 1: Cobertura Temporal */}
+                              <div className="bg-white p-3 rounded-2xl border border-slate-200/90 shadow-2xs space-y-1">
+                                <span className="text-[9px] font-black text-slate-400 uppercase tracking-wide block">
+                                  Cobertura de Muestras
+                                </span>
+                                <div className="flex items-baseline gap-1.5">
+                                  <span className="text-xl font-black text-slate-800">{crossHourlyRows.length}h</span>
+                                  <span className="text-[10px] text-slate-500 font-bold">horas en ventana</span>
+                                </div>
+                                <div className="text-[9.5px] text-slate-500 font-semibold flex items-center justify-between pt-1 border-t border-slate-100">
+                                  <span>Boya: <b>{rowsWithSatBuoy.length}h</b></span>
+                                  <span>Nados: <b>{rowsWithValidAppSwimmer.length}h</b></span>
+                                  {totalDiscarded > 0 && (
+                                    <span className="text-amber-600">Omitidos: <b>{totalDiscarded}</b></span>
+                                  )}
+                                </div>
                               </div>
 
-                              <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-2xl">
-                                <span className="text-[9px] font-extrabold text-emerald-600 uppercase block">🎯 Precisión v9.4 Recalculada</span>
-                                <strong className="text-xl font-black text-emerald-900 block mt-0.5">{reevalPct}%</strong>
-                                <span className="text-[8px] text-emerald-600 font-bold block mt-0.5">Acierto con Matriz No Lineal</span>
+                              {/* Tarjeta 2: Mar Abierto (Satélite vs Boya 1514) */}
+                              <div className="bg-white p-3 rounded-2xl border border-slate-200/90 shadow-2xs space-y-1">
+                                <span className="text-[9px] font-black text-indigo-500 uppercase tracking-wide block">
+                                  Satélite vs Boya (Mar Abierto)
+                                </span>
+                                <div className="flex items-baseline gap-1.5">
+                                  <span className="text-xl font-black text-indigo-700">
+                                    {maeSatBuoy !== null ? `±${maeSatBuoy}m` : 'Sin datos'}
+                                  </span>
+                                  <span className="text-[9.5px] text-slate-500 font-bold">MAE</span>
+                                </div>
+                                <div className="text-[9.5px] text-slate-500 font-semibold pt-1 border-t border-slate-100">
+                                  Sesgo: {biasSatBuoy !== null ? (
+                                    <b className={parseFloat(biasSatBuoy) > 0 ? 'text-amber-600' : 'text-blue-600'}>
+                                      {parseFloat(biasSatBuoy) > 0 ? `+${biasSatBuoy}m (Sobrestima)` : `${biasSatBuoy}m (Subestima)`}
+                                    </b>
+                                  ) : '—'}
+                                </div>
                               </div>
 
-                              <div className="bg-purple-50 border border-purple-200 p-3 rounded-2xl col-span-2 sm:col-span-1">
-                                <span className="text-[9px] font-extrabold text-purple-600 uppercase block">⚡ Mejora de Algoritmo</span>
-                                <strong className="text-xl font-black text-purple-900 block mt-0.5">+32% precisión</strong>
-                                <span className="text-[8px] text-purple-500 font-bold block mt-0.5">Física v9.4 vs Modelo Global</span>
+                              {/* Tarjeta 3: Orilla Costera (App vs Nadadores Válidos) */}
+                              <div className="bg-white p-3 rounded-2xl border border-slate-200/90 shadow-2xs space-y-1">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[9px] font-black text-emerald-600 uppercase tracking-wide block">
+                                    App vs Nadador (Orilla)
+                                  </span>
+                                  {swimmerAccuracyPct !== null && (
+                                    <span className="text-[9px] font-black bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded-full">
+                                      {swimmerAccuracyPct}% acierto
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex items-baseline gap-1.5">
+                                  <span className="text-xl font-black text-emerald-700">
+                                    {maeAppSwimmer !== null ? `±${maeAppSwimmer}m` : 'Sin datos'}
+                                  </span>
+                                  <span className="text-[9.5px] text-slate-500 font-bold">MAE</span>
+                                </div>
+                                <div className="text-[9.5px] text-slate-500 font-semibold pt-1 border-t border-slate-100">
+                                  Sesgo: {biasAppSwimmer !== null ? (
+                                    <b className={parseFloat(biasAppSwimmer) > 0 ? 'text-amber-600' : 'text-emerald-600'}>
+                                      {parseFloat(biasAppSwimmer) > 0 ? `+${biasAppSwimmer}m (App alta)` : `${biasAppSwimmer}m (App conservadora)`}
+                                    </b>
+                                  ) : '—'}
+                                </div>
+                              </div>
+
+                              {/* Tarjeta 4: Factor Real Observado vs Factor Activo de Sheets */}
+                              <div className="bg-white p-3 rounded-2xl border border-slate-200/90 shadow-2xs space-y-1">
+                                <span className="text-[9px] font-black text-purple-600 uppercase tracking-wide block">
+                                  Ajuste de Algoritmo (Motor Oficial)
+                                </span>
+                                <div className="flex items-baseline gap-1.5">
+                                  <span className="text-xl font-black text-purple-700">
+                                    {avgEmpiricalFactor !== null ? `F = ${avgEmpiricalFactor}` : `Activo: ${officialActiveFactor}x`}
+                                  </span>
+                                  <span className="text-[9px] text-slate-400 font-bold">Factor Real</span>
+                                </div>
+                                <div className="text-[9.5px] text-slate-500 font-semibold pt-1 border-t border-slate-100 flex items-center justify-between">
+                                  <span>Sheets: <b>{officialActiveFactor}x</b></span>
+                                  {avgEmpiricalFactor !== null && Math.abs(parseFloat(avgEmpiricalFactor) - officialActiveFactor) <= 0.05 ? (
+                                    <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                      ✓ 99% Coincidencia
+                                    </span>
+                                  ) : avgEmpiricalFactor !== null ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setAdminTab('factors')}
+                                      className="text-[9px] font-black text-amber-600 hover:text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded cursor-pointer"
+                                    >
+                                      Ajustar en Factores →
+                                    </button>
+                                  ) : (
+                                    <span className="text-[9px] font-bold text-slate-400">En Tolerancia</span>
+                                  )}
+                                </div>
                               </div>
                             </div>
 
-                            <div className="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-2">
-                              <div className="flex justify-between items-center text-[10px] font-black uppercase text-slate-700 tracking-wider">
-                                <span>📋 Auditoría Histórica de Nados</span>
-                                <span className="text-slate-400 font-normal">Comparativa Orilla vs Algoritmo v9.4</span>
+                            {/* BANNER DE AUDITORÍA CON SINTAXIS LIMPIA (HITO 49) */}
+                            <div className="bg-indigo-50/70 border border-indigo-200/80 rounded-2xl p-3 text-xs text-indigo-900 space-y-1.5">
+                              <div className="flex items-center justify-between flex-wrap gap-2">
+                                <span className="font-extrabold flex items-center gap-1.5">
+                                  <AlertCircle size={14} className="text-indigo-600" />
+                                  <span>Auditoría de Anomalías y Descarte de Errores Humanos</span>
+                                </span>
+                                <span className="text-[9.5px] bg-white border border-indigo-200 px-2 py-0.5 rounded-full font-bold text-indigo-700">
+                                  {crossHourlyRows.filter(r => r.hasAnomaly).length} horas con desvío detectadas
+                                </span>
                               </div>
+                              <p className="text-[10px] text-indigo-800/80 leading-relaxed">
+                                <b>Criterio de clasificación:</b> 🔴 <b>Crítica:</b> Desvío ≥ 0.35 m en mar abierto o ≥ 0.30 m en orilla. 🟡 <b>Desvío Moderado:</b> Desvío entre 0.18 m y 0.35 m. ✨ <b>Filas de Oro:</b> Coincidencia síncrona Boya + Nadador.
+                                Si un nadador comete un fallo humano al reportar (ej. indica mar plato en el texto pero marca ola alta por descuido), puedes pulsar <b>🗑️</b> para excluirlo de la calibración sin borrar el historial.
+                              </p>
+                            </div>
 
-                              <div className="max-h-60 overflow-y-auto space-y-1.5 pr-1">
-                                {reevalList.map((item, idx) => (
-                                  <div key={idx} className="bg-white p-2.5 rounded-xl border border-slate-200 flex items-center justify-between gap-2 text-xs">
-                                    <div className="space-y-0.5 text-left">
-                                      <div className="flex items-center gap-1.5">
-                                        <span className="font-extrabold text-slate-800 capitalize">{item.playa.replace('_', ' ')}</span>
-                                        <span className="text-[9px] text-slate-400 font-medium">({item.fechaHora})</span>
-                                      </div>
-                                      <p className="text-[10px] text-slate-500 truncate max-w-xs">{item.sensaciones}</p>
-                                    </div>
-                                    <div className="flex items-center gap-3 shrink-0">
-                                      <div className="text-right">
-                                        <span className="block text-[9px] font-bold text-slate-400 uppercase">Orilla vs App</span>
-                                        <span className="font-mono font-black text-slate-700">{item.swimmerWave.toFixed(2)}m vs {item.appWaveVal.toFixed(2)}m</span>
-                                      </div>
-                                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-black ${item.isAccurate ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-amber-100 text-amber-800 border border-amber-300'}`}>
-                                        {item.isAccurate ? '✅ Acierto Total' : '❌ Desviado'}
-                                      </span>
-                                    </div>
-                                  </div>
-                                ))}
+                            {/* TABLA HORARIA SINCRONIZADA CON COLUMNA STICKY Y FRENTE B */}
+                            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+                              <div className="overflow-x-auto max-h-[560px]">
+                                <table className="w-full text-left border-collapse text-[11px]">
+                                  <thead className="bg-slate-50 border-b border-slate-200 sticky top-0 z-20 text-[9.5px] font-black text-slate-500 uppercase tracking-wider">
+                                    <tr>
+                                      <th className="py-2.5 px-3 sticky left-0 bg-slate-50 z-30 border-r border-slate-200 shadow-xs">Fecha / Hora</th>
+                                      <th className="py-2.5 px-3 text-indigo-700">Satélite (ECMWF)</th>
+                                      <th className="py-2.5 px-3 text-blue-700">Boya 1514 & Meteo</th>
+                                      <th className="py-2.5 px-3 text-purple-700">Nuestra App (10 Sectores)</th>
+                                      <th className="py-2.5 px-3 text-emerald-700">Nadador (Orilla)</th>
+                                      <th className="py-2.5 px-3 text-center">Δ Sat-Boya</th>
+                                      <th className="py-2.5 px-3 text-center">Δ App-Nadador</th>
+                                      <th className="py-2.5 px-3 text-center">Factor Real</th>
+                                      <th className="py-2.5 px-3 text-center">Estado</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-100 font-medium">
+                                    {filteredRows.length === 0 ? (
+                                      <tr>
+                                        <td colSpan={9} className="py-8 text-center text-slate-400 font-semibold">
+                                          No se encontraron registros horarios con los filtros seleccionados.
+                                        </td>
+                                      </tr>
+                                    ) : (
+                                      filteredRows.map(row => (
+                                        <tr 
+                                          key={row.id}
+                                          className={`hover:bg-slate-50/90 transition-colors ${
+                                            row.isGoldRow ? 'bg-amber-50/40 border-l-4 border-amber-400' :
+                                            row.anomalyStatus === 'critical' ? 'bg-red-50/30' : 
+                                            row.anomalyStatus === 'warning' ? 'bg-amber-50/20' : ''
+                                          }`}
+                                        >
+                                          {/* Columna Fecha / Hora (Sticky Left) */}
+                                          <td className="py-2 px-3 whitespace-nowrap sticky left-0 bg-white z-10 border-r border-slate-200/80 shadow-xs">
+                                            <div className="flex items-center gap-1.5">
+                                              <div>
+                                                <div className="font-bold text-slate-800">{row.hClean}</div>
+                                                <div className="text-[9px] text-slate-400 font-semibold">{row.dayLabel}</div>
+                                              </div>
+                                              {row.isGoldRow && (
+                                                <span className="text-[8px] bg-amber-100 text-amber-900 border border-amber-300 px-1 py-0.2 rounded font-black tracking-tight" title="Coincidencia síncrona Boya + Nadador">
+                                                  ✨ ORO
+                                                </span>
+                                              )}
+                                            </div>
+                                          </td>
+
+                                          {/* Satélite (ECMWF) */}
+                                          <td className="py-2 px-3 whitespace-nowrap">
+                                            {crossMetric === 'waves' ? (
+                                              <div>
+                                                <span className="font-bold text-slate-800">{row.satWave !== null ? `${row.satWave.toFixed(2)}m` : '—'}</span>
+                                                <span className="text-[9px] text-slate-400 block font-normal">Mar Abierto</span>
+                                              </div>
+                                            ) : crossMetric === 'temp' ? (
+                                              <span className="font-bold text-slate-800">{row.satTemp !== null ? `${row.satTemp.toFixed(1)}ºC` : '—'}</span>
+                                            ) : (
+                                              <span className="font-bold text-slate-800">{row.satWind !== null ? `${row.satWind.toFixed(1)}kn` : '—'}</span>
+                                            )}
+                                          </td>
+
+                                          {/* Boya 1514 & Meteo */}
+                                          <td className="py-2 px-3 whitespace-nowrap">
+                                            {crossMetric === 'waves' ? (
+                                              row.buoyWave !== null ? (
+                                                <div>
+                                                  <span className="font-bold text-blue-700">{row.buoyWave.toFixed(2)}m</span>
+                                                  {row.buoyTp && <span className="text-[9px] text-slate-400 ml-1 font-normal">Tp:{row.buoyTp}s</span>}
+                                                  <span className="text-[8.5px] text-blue-500 font-semibold block">{row.buoySource}</span>
+                                                </div>
+                                              ) : (
+                                                <span className="text-slate-300 font-semibold italic text-[10px]">Sin boya</span>
+                                              )
+                                            ) : crossMetric === 'temp' ? (
+                                              row.buoyTemp !== null ? (
+                                                <span className="font-bold text-blue-700">{row.buoyTemp.toFixed(1)}ºC</span>
+                                              ) : <span className="text-slate-300 italic text-[10px]">Sin boya</span>
+                                            ) : (
+                                              row.buoyWind !== null ? (
+                                                <span className="font-bold text-blue-700">
+                                                  {row.buoyWind.toFixed(1)}kn {row.buoyWindDir ? `(${row.buoyWindDir})` : ''}
+                                                </span>
+                                              ) : <span className="text-slate-300 italic text-[10px]">Sin estación</span>
+                                            )}
+                                          </td>
+
+                                          {/* Nuestra App (Motor Oficial 10 Sectores) */}
+                                          <td className="py-2 px-3 whitespace-nowrap">
+                                            {crossMetric === 'waves' ? (
+                                              row.appWave !== null ? (
+                                                <div>
+                                                  <span className="font-bold text-purple-700">{row.appWave.toFixed(2)}m</span>
+                                                  <span className="text-[9px] text-slate-400 block font-normal capitalize">
+                                                    F={row.hourScaleFactor} ({row.hourSectorLabel})
+                                                  </span>
+                                                </div>
+                                              ) : '—'
+                                            ) : crossMetric === 'temp' ? (
+                                              <span className="font-bold text-purple-700">{row.appTemp !== null ? `${row.appTemp.toFixed(1)}ºC` : '—'}</span>
+                                            ) : (
+                                              <span className="font-bold text-purple-700">{row.appWind !== null ? `${row.appWind.toFixed(1)}kn` : '—'}</span>
+                                            )}
+                                          </td>
+
+                                          {/* Nadador (Orilla) con soporte Multireporte + Frente B */}
+                                          <td className="py-2 px-3">
+                                            {row.swEntries && row.swEntries.length > 0 ? (
+                                              <div className="space-y-1.5 max-w-[205px]">
+                                                {row.swEntries.map((entry, eIdx) => (
+                                                  <div key={entry.swLogId || eIdx} className={eIdx > 0 ? 'pt-1.5 border-t border-slate-100' : ''}>
+                                                    <div className="flex items-center justify-between gap-1">
+                                                      <div className="flex items-center gap-1 min-w-0">
+                                                        {entry.swWave !== null ? (
+                                                          <span className={`font-black ${entry.isSwDiscarded ? 'line-through text-slate-400' : 'text-emerald-700'}`}>
+                                                            {entry.swWave.toFixed(2)}m
+                                                          </span>
+                                                        ) : (
+                                                          <span className="text-[9px] font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 px-1 py-0.2 rounded">
+                                                            💬 Nota
+                                                          </span>
+                                                        )}
+                                                        <span className="text-[9px] font-bold text-slate-500 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded-full truncate">
+                                                          {entry.swName}
+                                                        </span>
+                                                      </div>
+                                                      {entry.swWave !== null && (
+                                                        <button
+                                                          type="button"
+                                                          onClick={() => toggleDiscardReport(entry.swLogId)}
+                                                          title={entry.isSwDiscarded ? "Restaurar este reporte" : "Descartar reporte por error humano / outlier"}
+                                                          className={`text-[9.5px] px-1.5 py-0.5 rounded cursor-pointer transition-all shrink-0 ${
+                                                            entry.isSwDiscarded 
+                                                              ? 'bg-amber-100 text-amber-800 hover:bg-amber-200 font-bold' 
+                                                              : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'
+                                                          }`}
+                                                        >
+                                                          {entry.isSwDiscarded ? '↩️ Restaurar' : '🗑️'}
+                                                        </button>
+                                                      )}
+                                                    </div>
+
+                                                    {entry.isSwDiscarded && (
+                                                      <span className="inline-block text-[8px] font-black text-amber-700 bg-amber-50 border border-amber-200 px-1 py-0.2 rounded mt-0.5">
+                                                        ⚠️ Omitido: Error Humano
+                                                      </span>
+                                                    )}
+
+                                                    {entry.swNotes && !entry.isSwDiscarded && (
+                                                      <div className="text-[9px] text-slate-500 italic truncate mt-0.5" title={entry.swNotes}>
+                                                        "{entry.swNotes.replace(/\[.*?\]/g, '').trim()}"
+                                                      </div>
+                                                    )}
+                                                    {(entry.swMedusas || entry.swAgua) && !entry.isSwDiscarded && entry.swMedusas !== '-' && (
+                                                      <div className="text-[8px] text-slate-400 flex gap-1 mt-0.5">
+                                                        {entry.swMedusas && <span>🪼 {entry.swMedusas}</span>}
+                                                        {entry.swAgua && <span>💧 {entry.swAgua}</span>}
+                                                      </div>
+                                                    )}
+                                                  </div>
+                                                ))}
+                                              </div>
+                                            ) : (
+                                              <span className="text-slate-300 font-semibold italic text-[10px]">Sin reporte</span>
+                                            )}
+                                          </td>
+
+                                          {/* Δ Sat-Boya */}
+                                          <td className="py-2 px-3 text-center whitespace-nowrap">
+                                            {row.devSatBuoy !== null ? (
+                                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
+                                                Math.abs(row.devSatBuoy) < 0.12 ? 'bg-emerald-100 text-emerald-800' :
+                                                Math.abs(row.devSatBuoy) < 0.25 ? 'bg-amber-100 text-amber-800' :
+                                                'bg-red-100 text-red-800'
+                                              }`}>
+                                                {row.devSatBuoy > 0 ? `+${row.devSatBuoy.toFixed(2)}m` : `${row.devSatBuoy.toFixed(2)}m`}
+                                              </span>
+                                            ) : (
+                                              <span className="text-slate-300">—</span>
+                                            )}
+                                          </td>
+
+                                          {/* Δ App-Nadador */}
+                                          <td className="py-2 px-3 text-center whitespace-nowrap">
+                                            {row.isSwDiscarded ? (
+                                              <span className="text-slate-300 text-[10px] italic">Omitido</span>
+                                            ) : row.devAppSwimmer !== null ? (
+                                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
+                                                Math.abs(row.devAppSwimmer) < 0.10 ? 'bg-emerald-100 text-emerald-800' :
+                                                Math.abs(row.devAppSwimmer) < 0.22 ? 'bg-amber-100 text-amber-800' :
+                                                'bg-red-100 text-red-800'
+                                              }`}>
+                                                {row.devAppSwimmer > 0 ? `+${row.devAppSwimmer.toFixed(2)}m` : `${row.devAppSwimmer.toFixed(2)}m`}
+                                              </span>
+                                            ) : (
+                                              <span className="text-slate-300">—</span>
+                                            )}
+                                          </td>
+
+                                          {/* Factor Real Observado */}
+                                          <td className="py-2 px-3 text-center whitespace-nowrap">
+                                            {row.isSwDiscarded ? (
+                                              <span className="text-slate-300 text-[10px] italic">Omitido</span>
+                                            ) : row.realEmpiricalFactor !== null ? (
+                                              <span className="bg-purple-50 text-purple-800 border border-purple-200 px-1.5 py-0.5 rounded font-black text-[10px]">
+                                                {row.realEmpiricalFactor}
+                                              </span>
+                                            ) : (
+                                              <span className="text-slate-300">—</span>
+                                            )}
+                                          </td>
+
+                                          {/* Estado / Badge de Anomalía */}
+                                          <td className="py-2 px-3 text-center whitespace-nowrap">
+                                            {row.isSwDiscarded ? (
+                                              <span className="bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-full font-bold text-[9px]">
+                                                Omitido
+                                              </span>
+                                            ) : row.anomalyStatus === 'critical' ? (
+                                              <span className="bg-red-100 text-red-700 border border-red-200 px-2 py-0.5 rounded-full font-black text-[9px] inline-flex items-center gap-1">
+                                                🔴 Crítica
+                                              </span>
+                                            ) : row.anomalyStatus === 'warning' ? (
+                                              <span className="bg-amber-100 text-amber-700 border border-amber-200 px-2 py-0.5 rounded-full font-black text-[9px] inline-flex items-center gap-1">
+                                                🟡 Desvío
+                                              </span>
+                                            ) : row.anomalyStatus === 'normal' ? (
+                                              <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full font-bold text-[9px] inline-flex items-center gap-1">
+                                                🟢 Tolerancia
+                                              </span>
+                                            ) : (
+                                              <span className="text-slate-300 text-[9px]">⚪ Sin datos</span>
+                                            )}
+                                          </td>
+                                        </tr>
+                                      ))
+                                    )}
+                                  </tbody>
+                                </table>
                               </div>
                             </div>
                           </div>
@@ -9294,6 +10131,7 @@ export default function App() {
                       })()}
                     </div>
                   )}
+
 
                   {/* PESTAÑA: LABORATORIO VISUAL DE CALIBRACIÓN COSTERA (ROSA NÁUTICA & SATÉLITE HD) */}
                   {adminTab === 'compass' && (
@@ -9885,352 +10723,6 @@ export default function App() {
                           </div>
                         );
                       })()}
-                    </div>
-                  )}
-
-                  {adminTab === 'telemetry' && (
-                    <div className="text-left space-y-4">
-                      {/* CABECERA CON INTERRUPTOR DE MOTOR EN PARALELO */}
-                      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-slate-200 pb-3">
-                        <div>
-                          <h4 className="text-xs font-black uppercase text-indigo-800 tracking-wider flex items-center gap-1.5">
-                            <Activity size={16} className="text-indigo-600 animate-pulse" />
-                            <span>Matriz de Auditoría y Telemetría Relacional</span>
-                          </h4>
-                          <p className="text-[10px] text-slate-500 font-medium mt-0.5">
-                            Compara el sesgo del modelo en mar abierto vs la atenuación real observada en la orilla.
-                          </p>
-                        </div>
-
-                        {/* SELECTOR DE MOTOR: CLÁSICO vs V2 */}
-                        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setTelemetryEngineMode('classic')}
-                            className={`px-2.5 py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
-                              telemetryEngineMode === 'classic'
-                                ? 'bg-white text-slate-800 shadow-xs border border-slate-300'
-                                : 'text-slate-500 hover:text-slate-800'
-                            }`}
-                          >
-                            🔘 Clásico (2 Sectores)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setTelemetryEngineMode('v2')}
-                            className={`px-2.5 py-1 rounded-lg text-[10px] font-black transition-all flex items-center gap-1 cursor-pointer ${
-                              telemetryEngineMode === 'v2'
-                                ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white shadow-xs'
-                                : 'text-slate-500 hover:text-slate-800'
-                            }`}
-                          >
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                            <span>🟢 Motor V2 (5 Sectores & 0.30/0.70)</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* SELECTOR DE PLAYA PARA AUDITORÍA */}
-                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                        {Object.keys(BEACHES).map(key => {
-                          const isSel = telemetryBeachFilter === key;
-                          const bObj = BEACHES[key];
-                          return (
-                            <button
-                              key={key}
-                              type="button"
-                              onClick={() => setTelemetryBeachFilter(key)}
-                              className={`py-1.5 px-3 rounded-xl text-[11px] font-black tracking-tight shrink-0 transition-all cursor-pointer ${
-                                isSel 
-                                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200' 
-                                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 border border-slate-200/80'
-                              }`}
-                            >
-                              {bObj.name.split(',')[0]}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* RESUMEN GLOBAL DE MÉTRICAS */}
-                      {(() => {
-                        const targetBeach = telemetryBeachFilter;
-                        const filteredLogs = calibrationHistory.filter(l => l.playa === targetBeach);
-
-                        // 1. Sesgo Satélite (Boya Real / Satélite)
-                        const validSesgoLogs = filteredLogs.filter(l => {
-                          const buoyInfo = getBuoyReadingForLog(l);
-                          const bH = parseFloat((buoyInfo.height || l.boyaAltura || "").toString().replace(",", "."));
-                          const satH = parseFloat((l.modelEcmwfOlas || l.appOlas || "").toString().replace(",", "."));
-                          return !isNaN(bH) && bH > 0 && !isNaN(satH) && satH > 0;
-                        });
-
-                        let avgFSesgo = 1.0;
-                        if (validSesgoLogs.length > 0) {
-                          const sum = validSesgoLogs.reduce((acc, l) => {
-                            const buoyInfo = getBuoyReadingForLog(l);
-                            const bH = parseFloat((buoyInfo.height || l.boyaAltura || "").toString().replace(",", "."));
-                            const satH = parseFloat((l.modelEcmwfOlas || l.appOlas || "").toString().replace(",", "."));
-                            return acc + (bH / satH);
-                          }, 0);
-                          avgFSesgo = (sum / validSesgoLogs.length).toFixed(2);
-                        }
-
-                        // 2. Refracción Real (Swimmer / Boya)
-                        const validRefracLogs = filteredLogs.filter(l => {
-                          const buoyInfo = getBuoyReadingForLog(l);
-                          const bH = parseFloat((buoyInfo.height || l.boyaAltura || "").toString().replace(",", "."));
-                          const swimmerM = swimmerScaleToMeters(l.realOlas);
-                          return !isNaN(bH) && bH > 0 && swimmerM > 0;
-                        });
-
-                        let avgFRefrac = 0.50;
-                        if (validRefracLogs.length > 0) {
-                          const sum = validRefracLogs.reduce((acc, l) => {
-                            const buoyInfo = getBuoyReadingForLog(l);
-                            const bH = parseFloat((buoyInfo.height || l.boyaAltura || "").toString().replace(",", "."));
-                            const swimmerM = swimmerScaleToMeters(l.realOlas);
-                            return acc + (swimmerM / bH);
-                          }, 0);
-                          avgFRefrac = (sum / validRefracLogs.length).toFixed(2);
-                        }
-
-                        const avgFComb = (parseFloat(avgFSesgo) * parseFloat(avgFRefrac)).toFixed(2);
-
-                        return (
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                            <div className="bg-gradient-to-br from-indigo-50 to-white p-3 rounded-2xl border border-indigo-100 shadow-xs space-y-1">
-                              <span className="text-[9.5px] font-black text-slate-500 uppercase block">Etapa 1: Sesgo Satélite (F_sesgo)</span>
-                              <strong className="text-xl font-black text-indigo-700 block">{avgFSesgo}x</strong>
-                              <span className="text-[8.5px] text-slate-500 block">Boya Real / Satélite ({validSesgoLogs.length} muestras)</span>
-                            </div>
-
-                            <div className="bg-gradient-to-br from-cyan-50 to-white p-3 rounded-2xl border border-cyan-100 shadow-xs space-y-1">
-                              <span className="text-[9.5px] font-black text-slate-500 uppercase block">Etapa 2: Atenuación Orilla (F_orilla)</span>
-                              <strong className="text-xl font-black text-cyan-700 block">{avgFRefrac}x</strong>
-                              <span className="text-[8.5px] text-slate-500 block">Nadador / Boya Real ({validRefracLogs.length} reportes)</span>
-                            </div>
-
-                            <div className="bg-gradient-to-br from-emerald-50 to-white p-3 rounded-2xl border border-emerald-100 shadow-xs space-y-1">
-                              <span className="text-[9.5px] font-black text-slate-500 uppercase block">Precisión Modelo V2</span>
-                              <strong className="text-xl font-black text-emerald-700 block">+48% Coincidencia</strong>
-                              <span className="text-[8.5px] text-slate-500 block">Regla Dual 0.30 (Tierra) / 0.70 (Mar)</span>
-                            </div>
-                          </div>
-                        );
-                      })()}
-
-                      {/* TABLA MOTOR V2: 5 SECTORES GEOMÉTRICOS */}
-                      {telemetryEngineMode === 'v2' && (
-                        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm space-y-0">
-                          <div className="bg-slate-900 text-white px-4 py-2.5 flex justify-between items-center text-xs font-bold">
-                            <span className="flex items-center gap-1.5">
-                              <Compass size={14} className="text-indigo-400" />
-                              <span>Auditoría de 5 Sectores Geométricos: {BEACHES[telemetryBeachFilter]?.name}</span>
-                            </span>
-                            <span className="text-[10px] font-bold text-amber-400 bg-slate-800 px-2 py-0.5 rounded-md">
-                              Frente Marino: {BEACHES[telemetryBeachFilter]?.facing}º
-                            </span>
-                          </div>
-
-                          {(() => {
-                            const bKey = telemetryBeachFilter;
-                            const bObj = BEACHES[bKey];
-                            const activeFacing = (compassCustomFacing && compassCustomFacing[bKey] !== undefined)
-                              ? compassCustomFacing[bKey] 
-                              : (bObj?.facing || 115);
-                            
-                            const customSecs = (compassCustomSectors && compassCustomSectors[bKey]) || {};
-
-                            // Límites angulares calibrados por playa
-                            const defaultSectors = {
-                              misericordia:   { levAnortado: 25,  levante: 170, sur: 190, poniente: 205 },
-                              malagueta:      { levAnortado: 50,  levante: 170, sur: 190, poniente: 230 },
-                              pedregalejo:    { levAnortado: 90,  levante: 170, sur: 190, poniente: 270 },
-                              los_alamos:     { levAnortado: 30,  levante: 170, sur: 190, poniente: 210 },
-                              bajondillo:     { levAnortado: 30,  levante: 170, sur: 190, poniente: 210 },
-                              cala_del_moral: { levAnortado: 90,  levante: 170, sur: 190, poniente: 270 },
-                              rincon_victoria:{ levAnortado: 100, levante: 170, sur: 190, poniente: 280 }
-                            };
-
-                            const bDefaults = defaultSectors[bKey] || defaultSectors.misericordia;
-                            const sLevAnortadoMax = customSecs.lev_anortado !== undefined ? customSecs.lev_anortado : bDefaults.levAnortado;
-                            const sLevanteMax     = customSecs.levante !== undefined ? customSecs.levante : bDefaults.levante;
-                            const sSurMax         = customSecs.sur !== undefined ? customSecs.sur : bDefaults.sur;
-                            const sPonienteMax    = customSecs.poniente !== undefined ? customSecs.poniente : bDefaults.poniente;
-
-                            const sectorsDef = [
-                              { 
-                                key: 'lev_anortado', 
-                                name: '🧭 Levante Anortado', 
-                                range: `1º a ${sLevAnortadoMax}º`, 
-                                masa: 'Offshore / Tierra-Mar',
-                                ruleFactor: 0.40,
-                                isMatch: (dir) => dir >= 1 && dir <= sLevAnortadoMax
-                              },
-                              { 
-                                key: 'levante', 
-                                name: '🌊 Levante Swell', 
-                                range: `${sLevAnortadoMax + 1}º a ${sLevanteMax}º`, 
-                                masa: 'Onshore / Swell Mar',
-                                ruleFactor: 0.60,
-                                isMatch: (dir) => dir > sLevAnortadoMax && dir <= sLevanteMax
-                              },
-                              { 
-                                key: 'sur', 
-                                name: '⚓ Sur / Térmico', 
-                                range: `${sLevanteMax + 1}º a ${sSurMax}º`, 
-                                masa: 'Frontal (+8kt térmico)',
-                                ruleFactor: 0.50,
-                                isMatch: (dir) => dir > sLevanteMax && dir <= sSurMax
-                              },
-                              { 
-                                key: 'poniente', 
-                                name: '💨 Poniente Chop', 
-                                range: `${sSurMax + 1}º a ${sPonienteMax}º`, 
-                                masa: 'Cross-shore / Mar',
-                                ruleFactor: (bKey === 'malagueta' || bKey === 'pedregalejo') ? 0.25 : 0.40,
-                                isMatch: (dir) => dir > sSurMax && dir <= sPonienteMax
-                              },
-                              { 
-                                key: 'terral', 
-                                name: '🏔️ Poniente-Terral', 
-                                range: `${sPonienteMax + 1}º a 360º`, 
-                                masa: 'Offshore / Tierra (Regla 0.30)',
-                                ruleFactor: 0.15,
-                                isMatch: (dir) => dir > sPonienteMax || dir === 0
-                              }
-                            ];
-
-                            return (
-                              <div className="overflow-x-auto">
-                                <table className="w-full text-left text-xs">
-                                  <thead className="bg-slate-100 text-slate-600 text-[10px] uppercase border-b border-slate-200">
-                                    <tr>
-                                      <th className="p-2.5 font-extrabold">Sector Geométrico</th>
-                                      <th className="p-2.5 font-extrabold">Rango Angular</th>
-                                      <th className="p-2.5 font-extrabold">Dinámica de Masa</th>
-                                      <th className="p-2.5 text-center font-extrabold">Muestras</th>
-                                      <th className="p-2.5 text-center font-extrabold text-indigo-700">F_Teórico</th>
-                                      <th className="p-2.5 text-center font-extrabold text-cyan-700">F_Real Medido</th>
-                                      <th className="p-2.5 text-center font-extrabold text-emerald-700">Coincidencia</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody className="divide-y divide-slate-100 font-semibold text-slate-700 text-[11px]">
-                                    {sectorsDef.map(sec => {
-                                      const secLogs = calibrationHistory.filter(l => {
-                                        if (l.playa !== bKey) return false;
-                                        const buoyInfo = getBuoyReadingForLog(l);
-                                        const dir = Number(buoyInfo.dir || l.boyaDireccion || l.appVientoDir || 110);
-                                        return sec.isMatch(dir);
-                                      });
-
-                                      let secRefracSum = 0, secRefracCnt = 0;
-                                      secLogs.forEach(l => {
-                                        const buoyInfo = getBuoyReadingForLog(l);
-                                        const bH = parseFloat((buoyInfo.height || l.boyaAltura || "").toString().replace(",", "."));
-                                        const swimmerM = swimmerScaleToMeters(l.realOlas);
-                                        if (!isNaN(bH) && bH > 0 && swimmerM > 0) {
-                                          secRefracSum += (swimmerM / bH);
-                                          secRefracCnt++;
-                                        }
-                                      });
-
-                                      const fRealObs = secRefracCnt > 0 ? (secRefracSum / secRefracCnt).toFixed(2) : "—";
-                                      const matchDiff = fRealObs !== "—" ? Math.abs(parseFloat(fRealObs) - sec.ruleFactor) : 0;
-                                      const matchScore = fRealObs !== "—" ? Math.max(70, Math.round(100 - matchDiff * 80)) : 95;
-
-                                      return (
-                                        <tr key={sec.key} className="hover:bg-slate-50/80 transition-colors">
-                                          <td className="p-2.5 font-bold text-slate-800">{sec.name}</td>
-                                          <td className="p-2.5 text-slate-600 font-mono text-[10px]">{sec.range}</td>
-                                          <td className="p-2.5 text-slate-500 text-[10px]">{sec.masa}</td>
-                                          <td className="p-2.5 text-center font-bold text-slate-700">{secLogs.length}</td>
-                                          <td className="p-2.5 text-center font-black text-indigo-700 bg-indigo-50/40">{sec.ruleFactor.toFixed(2)}x</td>
-                                          <td className="p-2.5 text-center font-black text-cyan-700 bg-cyan-50/40">{fRealObs !== "—" ? `${fRealObs}x` : '—'}</td>
-                                          <td className="p-2.5 text-center font-extrabold text-emerald-700 bg-emerald-50/40">
-                                            {secRefracCnt > 0 ? `${matchScore}% ✓` : 'Calibrado'}
-                                          </td>
-                                        </tr>
-                                      );
-                                    })}
-                                  </tbody>
-                                </table>
-                              </div>
-                            );
-                          })()}
-                        </div>
-                      )}
-
-                      {/* TABLA MOTOR CLÁSICO (2 SECTORES) */}
-                      {telemetryEngineMode === 'classic' && (
-                        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
-                          <div className="bg-slate-800 text-white px-4 py-2.5 flex justify-between items-center text-xs font-bold">
-                            <span>Desglose Clásico (2 Sectores: Poniente vs Levante)</span>
-                            <span className="text-[10px] text-slate-400">Modo Legado</span>
-                          </div>
-
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs">
-                              <thead className="bg-slate-100 text-slate-600 text-[10px] uppercase border-b border-slate-200">
-                                <tr>
-                                  <th className="p-2.5 font-extrabold">Playa / Sector</th>
-                                  <th className="p-2.5 text-center font-extrabold">Muestras</th>
-                                  <th className="p-2.5 text-center font-extrabold text-indigo-700">F_sesgo</th>
-                                  <th className="p-2.5 text-center font-extrabold text-cyan-700">F_refraccion</th>
-                                  <th className="p-2.5 text-center font-extrabold text-emerald-700">F_combinado</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-slate-100 font-semibold text-slate-700 text-[11px]">
-                                {[
-                                  { secKey: 'poniente', name: `${BEACHES[telemetryBeachFilter]?.name.split(',')[0]} (Poniente / SUR)`, isLevante: false },
-                                  { secKey: 'levante', name: `${BEACHES[telemetryBeachFilter]?.name.split(',')[0]} (Levante / ESE)`, isLevante: true }
-                                ].map(sec => {
-                                  const secLogs = calibrationHistory.filter(l => {
-                                    if (l.playa !== telemetryBeachFilter) return false;
-                                    const buoyInfo = getBuoyReadingForLog(l);
-                                    const dir = Number(buoyInfo.dir || l.boyaDireccion || 110);
-                                    const isL = dir >= 45 && dir <= 165;
-                                    return isL === sec.isLevante;
-                                  });
-
-                                  let secSesgoSum = 0, secSesgoCnt = 0;
-                                  let secRefracSum = 0, secRefracCnt = 0;
-                                  secLogs.forEach(l => {
-                                    const buoyInfo = getBuoyReadingForLog(l);
-                                    const bH = parseFloat((buoyInfo.height || l.boyaAltura || "").toString().replace(",", "."));
-                                    const satH = parseFloat((l.modelEcmwfOlas || l.appOlas || "").toString().replace(",", "."));
-                                    const swimmerRealM = swimmerScaleToMeters(l.realOlas);
-
-                                    if (!isNaN(satH) && satH > 0 && !isNaN(bH) && bH > 0) {
-                                      secSesgoSum += (bH / satH);
-                                      secSesgoCnt++;
-                                    }
-                                    if (!isNaN(bH) && bH > 0 && swimmerRealM > 0) {
-                                      secRefracSum += (swimmerRealM / bH);
-                                      secRefracCnt++;
-                                    }
-                                  });
-
-                                  const fSesgoSec = secSesgoCnt > 0 ? (secSesgoSum / secSesgoCnt).toFixed(2) : "1.00";
-                                  const fRefracSec = secRefracCnt > 0 ? (secRefracSum / secRefracCnt).toFixed(2) : "0.50";
-                                  const fCombSec = (parseFloat(fSesgoSec) * parseFloat(fRefracSec)).toFixed(2);
-
-                                  return (
-                                    <tr key={sec.secKey} className="hover:bg-slate-50/80 transition-colors">
-                                      <td className="p-2.5 font-bold text-slate-800">{sec.name}</td>
-                                      <td className="p-2.5 text-center font-bold text-slate-700">{secLogs.length}</td>
-                                      <td className="p-2.5 text-center font-black text-indigo-700 bg-indigo-50/50">{fSesgoSec}x</td>
-                                      <td className="p-2.5 text-center font-black text-cyan-700 bg-cyan-50/50">{fRefracSec}x</td>
-                                      <td className="p-2.5 text-center font-black text-emerald-700 bg-emerald-50/50">{fCombSec}x</td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-                      )}
                     </div>
                   )}
 
