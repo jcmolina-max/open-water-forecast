@@ -2402,7 +2402,7 @@ export default function App() {
   const [swimmerPlaya, setSwimmerPlaya] = useState('misericordia');
   const [swimmerFechaNado, setSwimmerFechaNado] = useState(() => getIsoDateString());
   const [swimmerHoraNado, setSwimmerHoraNado] = useState('11:00');
-  const [swimmerRealOlas, setSwimmerRealOlas] = useState(3);
+  const [swimmerRealOlas, setSwimmerRealOlas] = useState(null);
   const [swimmerRealResaca, setSwimmerRealResaca] = useState(1);
   const [swimmerRealCorriente, setSwimmerRealCorriente] = useState(1);
   const [swimmerSentidoDeriva, setSwimmerSentidoDeriva] = useState('none'); // 'poniente' | 'none' | 'levante' (Hito 47)
@@ -4492,6 +4492,13 @@ export default function App() {
 
   async function handleSendSwimmerReport(e) {
     e.preventDefault();
+    if (!swimmerIsOnlyMessage && (swimmerRealOlas === null || swimmerRealOlas === undefined)) {
+      setSwimmerReportStatus({ 
+        type: 'error', 
+        text: '⚠️ Por favor, selecciona la altura de olas observada (del 1 al 5) para enviar tu reporte.' 
+      });
+      return;
+    }
     setIsSendingSwimmerReport(true);
     setSwimmerReportStatus(null);
     
@@ -4595,6 +4602,7 @@ export default function App() {
       setSwimmerIsOnlyMessage(false);
       setSwimmerSentidoDeriva('none');
       setSwimmerBiasChip(null);
+      setSwimmerRealOlas(null);
       
       setTimeout(() => {
         fetchCalibrationHistory();
@@ -5519,7 +5527,10 @@ export default function App() {
                            </div>
                          </div>
                           <button
-                            onClick={() => setIsSwimmerModalOpen(true)}
+                            onClick={() => {
+                              setSwimmerRealOlas(null);
+                              setIsSwimmerModalOpen(true);
+                            }}
                             className="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2 text-xs w-full sm:w-auto cursor-pointer"
                           >
                             📝 ¿Nadaste ayer? Reportar estado
@@ -6255,7 +6266,7 @@ export default function App() {
                 setSwimmerPlaya(selectedBeach);
                 const currentHour = new Date().getHours();
                 setSwimmerHoraNado(`${currentHour.toString().padStart(2, '0')}:00`);
-                setSwimmerRealOlas(3);
+                setSwimmerRealOlas(null);
                 setSwimmerRealResaca(1);
                 setSwimmerRealCorriente(1);
                 setSwimmerSensaciones('');
@@ -10916,39 +10927,67 @@ export default function App() {
                     )}
                   
                     {/* Olas */}
-                    <div className="space-y-1">
+                    <div className={`space-y-1 p-2.5 rounded-xl border transition-all ${
+                      swimmerRealOlas === null 
+                        ? 'bg-amber-50/70 border-amber-300 shadow-xs' 
+                        : 'bg-white border-slate-200/80 shadow-2xs'
+                    }`}>
                       <div className="flex justify-between items-center text-xs">
-                        <span className="font-bold text-slate-700">Olas:</span>
+                        <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                          <span>🌊 Olas:</span>
+                          {swimmerRealOlas === null ? (
+                            <span className="text-[9px] font-black text-amber-800 bg-amber-200/90 border border-amber-300 px-1.5 py-0.2 rounded-full uppercase animate-pulse">
+                              *Obligatorio
+                            </span>
+                          ) : (
+                            <span className="text-[9px] font-black text-emerald-700 bg-emerald-100 border border-emerald-300 px-1.5 py-0.2 rounded-full">
+                              ✓ Nivel {swimmerRealOlas}
+                            </span>
+                          )}
+                        </span>
                         <div className="flex gap-1.5">
                           {[1,2,3,4,5].map(v => (
                             <button 
                               type="button" key={v}
-                              onClick={() => setSwimmerRealOlas(v)}
-                              className={`w-6 h-6 rounded-full font-bold text-xs flex items-center justify-center transition-colors ${swimmerRealOlas === v ? 'bg-blue-600 text-white shadow' : 'bg-white text-slate-400 border border-slate-200 hover:bg-slate-100'}`}
+                              onClick={() => {
+                                setSwimmerRealOlas(v);
+                                if (swimmerReportStatus?.type === 'error') setSwimmerReportStatus(null);
+                              }}
+                              className={`w-7 h-7 rounded-xl font-black text-xs flex items-center justify-center transition-all cursor-pointer ${
+                                swimmerRealOlas === v 
+                                  ? 'bg-blue-600 text-white shadow-md scale-105 ring-2 ring-blue-400/50' 
+                                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                              }`}
                             >
                               {v}
                             </button>
                           ))}
                         </div>
                       </div>
-                      {swimmerRealOlas && (
-                        <div className="text-[10px] text-right font-bold text-blue-600 italic">
+
+                      {swimmerRealOlas ? (
+                        <div className="text-[10px] text-right font-bold text-blue-600 italic pt-0.5">
                           {swimmerRealOlas === 1 && "1/5 (0.05m) • Plato: Mar balsa, nadas sin turbulencia alguna"}
                           {swimmerRealOlas === 2 && "2/5 (0.20m) • Rizado suave: Mar rizado, no interrumpe la respiración"}
                           {swimmerRealOlas === 3 && "3/5 (0.45m) • Marejada / Incómodo: Salpica al respirar, girar cabeza"}
                           {swimmerRealOlas === 4 && "4/5 (0.80m) • Fuerte / Oleaje: Dificultad para orientarse, picado"}
                           {swimmerRealOlas === 5 && "5/5 (1.20m) • Muy Duro / Rompiente: Impide nadar con normalidad"}
                         </div>
+                      ) : (
+                        <div className="text-[10px] text-right font-bold text-amber-800 italic pt-0.5 animate-pulse">
+                          👆 Selecciona del 1 al 5 según cómo sentiste las olas en la orilla
+                        </div>
                       )}
 
-                      {/* Semáforo de Desvío en Vivo */}
+                      {/* Semáforo de Desvío en Vivo (Solo si hay ola seleccionada) */}
                       {(() => {
-                        const swimmerObsWave = swimmerScaleToMeters(swimmerRealOlas) || 0.45;
+                        if (swimmerRealOlas === null) return null;
+                        const swimmerObsWave = swimmerScaleToMeters(swimmerRealOlas) || 0.05;
                         const swimmerAppWave = swimmerForecast ? swimmerForecast.swellH : 0.25;
                         const waveDiff = Math.abs(swimmerObsWave - swimmerAppWave);
                         const waveDiffPct = swimmerObsWave > 0 ? (waveDiff / swimmerObsWave) * 100 : 0;
                         return (
-                          <div className="mt-2 p-2 rounded-xl border flex flex-col gap-1 transition-all bg-white border-slate-200/90 shadow-2xs">
+                          <div className="mt-2 p-2 rounded-xl border flex flex-col gap-1 transition-all bg-slate-50/80 border-slate-200/90 shadow-2xs">
                             <div className="flex items-center justify-between text-[10px] font-black">
                               <span className="text-slate-600">📊 Previsión app ({swimmerAppWave.toFixed(2)}m):</span>
                               {waveDiff <= 0.10 ? (
@@ -11200,6 +11239,79 @@ export default function App() {
                     maxLength={1500}
                   />
                 </div>
+
+                {/* TARJETA DE CONFIRMACIÓN RESUMEN ANTES DE ENVIAR (PUNTO 3) */}
+                {swimmerIsOnlyMessage ? (
+                  <div className="bg-slate-50 p-2.5 rounded-2xl border border-slate-200 text-xs space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-black uppercase text-slate-500">
+                      <span>📋 Resumen del Envío</span>
+                      <span className="text-indigo-600 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full font-bold">📢 Mensaje a la Comunidad</span>
+                    </div>
+                    <p className="text-[10.5px] text-slate-600 font-medium">
+                      Tu mensaje se publicará en el muro para los demás nadadores sin registrar mediciones físicas de oleaje.
+                    </p>
+                  </div>
+                ) : (
+                  <div className={`p-2.5 rounded-2xl border text-xs space-y-1.5 transition-all ${
+                    swimmerRealOlas === null 
+                      ? 'bg-amber-50/90 border-amber-300 text-amber-950 shadow-xs' 
+                      : 'bg-slate-50 border-slate-200 text-slate-900'
+                  }`}>
+                    <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider">
+                      <span className="flex items-center gap-1 text-slate-700">
+                        📋 <span>Resumen de tu Reporte</span>
+                      </span>
+                      {swimmerRealOlas === null ? (
+                        <span className="text-[9px] bg-amber-200 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-full font-black animate-pulse">
+                          ⚠️ Falta seleccionar olas
+                        </span>
+                      ) : (
+                        <span className="text-[9px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full font-black flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                          ✓ Listo para Enviar
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5 text-center pt-0.5">
+                      <div className={`p-1.5 rounded-xl border ${
+                        swimmerRealOlas === null 
+                          ? 'bg-amber-100/80 border-amber-300 text-amber-900' 
+                          : 'bg-white border-slate-200 text-slate-800 shadow-2xs'
+                      }`}>
+                        <span className="text-[8.5px] font-bold block uppercase opacity-75">🌊 Olas</span>
+                        <strong className="text-[10px] font-black block mt-0.5 leading-tight">
+                          {swimmerRealOlas === 1 && "1 • Balsa (0.05m)"}
+                          {swimmerRealOlas === 2 && "2 • Rizado (0.20m)"}
+                          {swimmerRealOlas === 3 && "3 • Marejada (0.45m)"}
+                          {swimmerRealOlas === 4 && "4 • Olas (0.80m)"}
+                          {swimmerRealOlas === 5 && "5 • Rompiente (>1m)"}
+                          {swimmerRealOlas === null && "⚠️ Sin Marcar"}
+                        </strong>
+                      </div>
+
+                      <div className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs">
+                        <span className="text-[8.5px] font-bold block uppercase opacity-75">🪼 Medusas</span>
+                        <strong className="text-[10px] font-black block mt-0.5 leading-tight">
+                          {swimmerMedusas}
+                        </strong>
+                      </div>
+
+                      <div className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs">
+                        <span className="text-[8.5px] font-bold block uppercase opacity-75">💧 Agua</span>
+                        <strong className="text-[10px] font-black block mt-0.5 leading-tight">
+                          {swimmerAgua}
+                        </strong>
+                      </div>
+                    </div>
+
+                    {swimmerRealOlas === null && (
+                      <p className="text-[9.5px] text-amber-800 font-bold text-center pt-0.5">
+                        Por favor, marca arriba del 1 al 5 las olas que has percibido en la orilla.
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {swimmerReportStatus && (
                   <div className={`p-3 rounded-xl text-xs font-bold text-center border ${swimmerReportStatus.type === 'success' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-600 border-red-200'}`}>
