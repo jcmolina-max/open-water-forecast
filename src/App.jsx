@@ -4232,6 +4232,11 @@ export default function App() {
     
     if (Array.isArray(boyaRealHourlyHistory) && boyaRealHourlyHistory.length > 0) {
       for (const b of boyaRealHourlyHistory) {
+        // Ignorar registros vacíos o parciales donde Puertos del Estado no emitió altura ni temperatura
+        const hasValidData = (b.altura !== null && b.altura !== undefined && !isNaN(b.altura) && b.altura !== '') ||
+                             (b.tempAgua !== null && b.tempAgua !== undefined && !isNaN(b.tempAgua) && b.tempAgua !== '');
+        if (!hasValidData) continue;
+
         let bTs = 0;
         if (b.iso) {
           bTs = new Date(b.iso).getTime();
@@ -4244,7 +4249,7 @@ export default function App() {
         }
         if (!isNaN(bTs) && bTs > 0) {
           const diff = Math.abs(bTs - targetTs);
-          if (diff < minDiff && diff <= 90 * 60 * 1000) {
+          if (diff < minDiff && diff <= 120 * 60 * 1000) {
             minDiff = diff;
             matched = b;
           }
@@ -4253,35 +4258,51 @@ export default function App() {
     }
 
     if (matched) {
-      if (matched.altura !== null && matched.altura !== undefined && !isNaN(matched.altura)) {
-        setAdminBoyaAltura(Number(matched.altura).toFixed(2));
+      const bAlt = (matched.altura !== null && matched.altura !== undefined && !isNaN(matched.altura))
+        ? Number(matched.altura).toFixed(2)
+        : (portusRealData && portusRealData.altura ? String(portusRealData.altura) : (latestBuoyHeight ? String(latestBuoyHeight) : ''));
+      if (bAlt) setAdminBoyaAltura(bAlt);
+
+      const bTemp = (matched.tempAgua !== null && matched.tempAgua !== undefined && !isNaN(matched.tempAgua))
+        ? Number(matched.tempAgua).toFixed(1)
+        : (portusRealData && portusRealData.tempAgua ? String(portusRealData.tempAgua) : (latestBuoyTemp ? String(latestBuoyTemp) : ''));
+      if (bTemp) setAdminBoyaTemp(bTemp);
+
+      const bDir = (matched.dirOla !== null && matched.dirOla !== undefined && !isNaN(matched.dirOla))
+        ? Math.round(matched.dirOla)
+        : (portusRealData && portusRealData.dirOleaje ? Math.round(portusRealData.dirOleaje) : (latestBuoyDir ? Math.round(latestBuoyDir) : null));
+      if (bDir !== null) {
+        setAdminBoyaDireccion(String(bDir));
+        setAdminWavePropDir(String(((bDir + 180) % 360)));
       }
-      if (matched.tempAgua !== null && matched.tempAgua !== undefined && !isNaN(matched.tempAgua)) {
-        setAdminBoyaTemp(Number(matched.tempAgua).toFixed(1));
-      }
-      if (matched.dirOla !== null && matched.dirOla !== undefined && !isNaN(matched.dirOla)) {
-        setAdminBoyaDireccion(String(Math.round(matched.dirOla)));
-        setAdminWavePropDir(String(((Math.round(matched.dirOla) + 180) % 360)));
-      }
+
       if (matched.periodo !== null && matched.periodo !== undefined && !isNaN(matched.periodo)) {
         setAdminBoyaPeriodo(Number(matched.periodo).toFixed(1));
       } else if (portusRealData && (portusRealData.periodoPico || portusRealData.periodoMedio)) {
         setAdminBoyaPeriodo(String(portusRealData.periodoPico || portusRealData.periodoMedio));
       }
+
       if (matched.vientoKnots !== null && matched.vientoKnots !== undefined && !isNaN(matched.vientoKnots)) {
         const kts = Number(matched.vientoKnots).toFixed(1);
         const ms = (matched.vientoKnots / 1.94384).toFixed(1);
         setAdminRealVientoFza(`${kts} kts (${ms} m/s)`);
         setAdminVientoMs(ms);
+      } else if (portusRealData && portusRealData.vientoNudos) {
+        setAdminRealVientoFza(`${portusRealData.vientoNudos} kts`);
+        if (portusRealData.vientoMs) setAdminVientoMs(String(portusRealData.vientoMs));
       }
+
       if (matched.dirViento !== null && matched.dirViento !== undefined && !isNaN(matched.dirViento)) {
         const card = getWindDirection(matched.dirViento).replace(/[^A-Z]/g, '').trim();
         setAdminRealVientoDir(card || `${Math.round(matched.dirViento)}º`);
+      } else if (portusRealData && portusRealData.dirViento) {
+        const card = getWindDirection(portusRealData.dirViento).replace(/[^A-Z]/g, '').trim();
+        setAdminRealVientoDir(card || `${portusRealData.dirViento}º`);
       }
 
       setAdminAutoLoadStatus({
         type: 'success',
-        text: `⚡ Datos cargados de Boya (${matched.hora || cleanH}): Hs ${matched.altura ? Number(matched.altura).toFixed(2) + 'm' : '—'}, ${matched.tempAgua ? Number(matched.tempAgua).toFixed(1) + 'ºC' : '—'}, ${matched.vientoKnots ? Number(matched.vientoKnots).toFixed(1) + ' kt' : '—'}`
+        text: `⚡ Datos cargados de Boya (${matched.hora || cleanH}): Hs ${bAlt ? bAlt + 'm' : '—'}, ${bTemp ? bTemp + 'ºC' : '—'}, ${matched.vientoKnots ? Number(matched.vientoKnots).toFixed(1) + ' kt' : (portusRealData?.vientoNudos ? portusRealData.vientoNudos + ' kt' : '—')}`
       });
     } else if (portusRealData || latestBuoyHeight) {
       // Fallback a última telemetría viva disponible de Boya
