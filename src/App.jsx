@@ -46,13 +46,13 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 49 - Reunificación del Admin, Calibración Real de Sectores y Descarte de Outliers)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 50 - Blindaje de Reportes, Boya Real y Archivado Histórico 60D)
 const APP_BUILD_INFO = {
-  version: "v9.4.49",
-  hito: "HITO_49",
-  nombreHito: "Reunificación del Admin, Calibración Real de Sectores y Descarte de Outliers",
+  version: "v9.4.50",
+  hito: "HITO_50",
+  nombreHito: "Blindaje de Reportes, Boya Real y Archivado Histórico 60D",
   rama: "MEJORAS",
-  fechaBuild: "2026-11-08"
+  fechaBuild: "2026-11-22"
 };
 
 const APPS_SCRIPT_WEBHOOK = "https://script.google.com/macros/s/AKfycbxj05C1DArK4ZQyQ16NNXlLnCWVbPdpLMz4TUOXhyA-6IEpALmofqfRzQ3fR7oJBsgd/exec";
@@ -2250,6 +2250,7 @@ export default function App() {
   const [calibrationHistory, setCalibrationHistory] = useState([]);
   const [boyaRealHourlyHistory, setBoyaRealHourlyHistory] = useState([]);
   const [isCalHistoryLoading, setIsCalHistoryLoading] = useState(false);
+  const [isArchiving, setIsArchiving] = useState(false);
 
   const [latestBuoyHeight, setLatestBuoyHeight] = useState(null);
   const [latestBuoyPeriod, setLatestBuoyPeriod] = useState(null);
@@ -4340,6 +4341,24 @@ export default function App() {
         type: 'error',
         text: `⚠️ No se encontraron lecturas horarias oficiales para esa fecha y hora (${adminFechaNado} ${cleanH}).`
       });
+    }
+  };
+
+  const handleTriggerArchiveSheets = async () => {
+    if (!window.confirm("¿Deseas archivar los registros con más de 60 días a las hojas 'HISTORICO_CALIBRACION' y 'HISTORICO_BOYA_REAL'?\n\nTus datos se conservarán al 100% y las hojas activas quedarán más ligeras y rápidas.")) {
+      return;
+    }
+    setIsArchiving(true);
+    try {
+      const targetUrl = typeof APPS_SCRIPT_WEBHOOK !== 'undefined' ? APPS_SCRIPT_WEBHOOK : (typeof WEBHOOK_URL !== 'undefined' ? WEBHOOK_URL : '');
+      const res = await fetch(`${targetUrl}?action=archivar_datos&dias=60`);
+      const data = await res.json();
+      alert(`✅ Archivado completado:\n\n${data.mensaje || 'Registros archivados con éxito.'}`);
+      fetchCalibrationHistory();
+    } catch (err) {
+      alert("Aviso: Solicitud enviada. Si tu navegador bloquea la lectura directa por CORS, recuerda que también puedes ejecutar el archivado desde el menú '🌊 OpenWater Admin' en Google Sheets.");
+    } finally {
+      setIsArchiving(false);
     }
   };
 
@@ -6903,17 +6922,29 @@ export default function App() {
                 </form>
               ) : (
                 <>
-                  {/* HITO 37: Indicador Visual de Versión y Entorno en Panel de Admin */}
-                  <div className="bg-slate-900 text-white px-3.5 py-2.5 rounded-2xl mb-4 flex items-center justify-between shadow-md border border-slate-800">
+                  {/* HITO 37/50: Indicador Visual de Versión, Entorno y Utilidades en Panel de Admin */}
+                  <div className="bg-slate-900 text-white px-3.5 py-2.5 rounded-2xl mb-4 flex flex-wrap items-center justify-between gap-2 shadow-md border border-slate-800">
                     <div className="flex items-center gap-2 text-xs font-black tracking-wide">
                       <span className="bg-emerald-400 text-slate-950 px-2 py-0.5 rounded text-[10px] uppercase font-black tracking-wider">
                         ENTORNO {APP_BUILD_INFO.rama}
                       </span>
                       <span className="text-slate-200">🛠️ {APP_BUILD_INFO.hito} — {APP_BUILD_INFO.nombreHito}</span>
                     </div>
-                    <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">
-                      Build: {APP_BUILD_INFO.fechaBuild} ({APP_BUILD_INFO.version})
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleTriggerArchiveSheets}
+                        disabled={isArchiving}
+                        className="bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/30 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-all"
+                        title="Archivar registros antiguos (>60 días) en HISTORICO_CALIBRACION y HISTORICO_BOYA_REAL"
+                      >
+                        {isArchiving ? <Loader2 className="w-3 h-3 animate-spin" /> : <span>📦</span>}
+                        {isArchiving ? 'Archivando...' : 'Archivar Hojas (>60d)'}
+                      </button>
+                      <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">
+                        Build: {APP_BUILD_INFO.fechaBuild} ({APP_BUILD_INFO.version})
+                      </span>
+                    </div>
                   </div>
 
                   {/* PESTAÑAS NAVEGACIÓN ADMIN */}
