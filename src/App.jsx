@@ -11248,11 +11248,15 @@ export default function App() {
                       <span className="text-indigo-600 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full font-bold">📢 Mensaje a la Comunidad</span>
                     </div>
                     <p className="text-[10.5px] text-slate-600 font-medium">
-                      Tu mensaje se publicará en el muro para los demás nadadores sin registrar mediciones físicas de oleaje.
+                      {swimmerName && swimmerName.trim() ? (
+                        <>Publicarás este aviso como <b>{swimmerName.trim()}</b> en el muro de la comunidad sin enviar datos físicos de oleaje.</>
+                      ) : (
+                        <>Publicarás este aviso como <b>Anónimo</b> en el muro de la comunidad sin enviar datos físicos de oleaje.</>
+                      )}
                     </p>
                   </div>
                 ) : (
-                  <div className={`p-2.5 rounded-2xl border text-xs space-y-1.5 transition-all ${
+                  <div className={`p-2.5 rounded-2xl border text-xs space-y-2 transition-all ${
                     swimmerRealOlas === null 
                       ? 'bg-amber-50/90 border-amber-300 text-amber-950 shadow-xs' 
                       : 'bg-slate-50 border-slate-200 text-slate-900'
@@ -11273,14 +11277,16 @@ export default function App() {
                       )}
                     </div>
 
-                    <div className="grid grid-cols-3 gap-1.5 text-center pt-0.5">
-                      <div className={`p-1.5 rounded-xl border ${
+                    {/* Fila 1: Estado del Mar (Olas, Resaca y Deriva con Acierto) */}
+                    <div className="grid grid-cols-3 gap-1.5 text-center">
+                      {/* Olas */}
+                      <div className={`p-1.5 rounded-xl border flex flex-col justify-between ${
                         swimmerRealOlas === null 
                           ? 'bg-amber-100/80 border-amber-300 text-amber-900' 
                           : 'bg-white border-slate-200 text-slate-800 shadow-2xs'
                       }`}>
-                        <span className="text-[8.5px] font-bold block uppercase opacity-75">🌊 Olas</span>
-                        <strong className="text-[10px] font-black block mt-0.5 leading-tight">
+                        <span className="text-[8px] font-bold uppercase opacity-75 block">🌊 Olas</span>
+                        <strong className="text-[9.5px] font-black block my-0.5 leading-tight">
                           {swimmerRealOlas === 1 && "1 • Balsa (0.05m)"}
                           {swimmerRealOlas === 2 && "2 • Rizado (0.20m)"}
                           {swimmerRealOlas === 3 && "3 • Marejada (0.45m)"}
@@ -11288,19 +11294,78 @@ export default function App() {
                           {swimmerRealOlas === 5 && "5 • Rompiente (>1m)"}
                           {swimmerRealOlas === null && "⚠️ Sin Marcar"}
                         </strong>
+                        <span className="text-[7.5px] font-extrabold text-slate-400 block truncate">
+                          {swimmerForecast ? `Prev: ${swimmerForecast.swellH.toFixed(2)}m` : 'Orilla'}
+                        </span>
                       </div>
 
+                      {/* Resaca */}
+                      <div className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs flex flex-col justify-between">
+                        <span className="text-[8px] font-bold uppercase opacity-75 block">⚠️ Resaca</span>
+                        <strong className="text-[9.5px] font-black block my-0.5 leading-tight text-red-600">
+                          {swimmerRealResaca === 1 && "1/5 • Nula"}
+                          {swimmerRealResaca === 2 && "2/5 • Leve"}
+                          {swimmerRealResaca === 3 && "3/5 • Media"}
+                          {swimmerRealResaca === 4 && "4/5 • Fuerte"}
+                          {swimmerRealResaca === 5 && "5/5 • Extrema"}
+                        </strong>
+                        {swimmerForecast ? (
+                          swimmerRealResaca === swimmerForecast.predictedResacaNum ? (
+                            <span className="text-[7.5px] font-black bg-emerald-100 text-emerald-800 px-1 py-0.2 rounded block truncate">
+                              ✓ Coincide
+                            </span>
+                          ) : (
+                            <span className="text-[7.5px] font-bold bg-slate-100 text-slate-500 px-1 py-0.2 rounded block truncate">
+                              ≠ Prev: {swimmerForecast.predictedResacaNum}/5
+                            </span>
+                          )
+                        ) : (
+                          <span className="text-[7.5px] text-slate-400 block truncate">Fondo</span>
+                        )}
+                      </div>
+
+                      {/* Deriva / Sentido */}
+                      <div className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs flex flex-col justify-between">
+                        <span className="text-[8px] font-bold uppercase opacity-75 block">🧭 Deriva</span>
+                        <strong className="text-[9.5px] font-black block my-0.5 leading-tight text-indigo-700 truncate">
+                          {swimmerSentidoDeriva === 'poniente' ? '⬅️ Poniente' : swimmerSentidoDeriva === 'levante' ? '➡️ Levante' : '⚪ Sin Deriva'}
+                        </strong>
+                        {swimmerForecast ? (
+                          swimmerSentidoDeriva === swimmerForecast.driftType ? (
+                            <span className="text-[7.5px] font-black bg-emerald-100 text-emerald-800 px-1 py-0.2 rounded block truncate">
+                              🎯 Acierto
+                            </span>
+                          ) : (
+                            <span className="text-[7.5px] font-bold bg-slate-100 text-slate-500 px-1 py-0.2 rounded block truncate">
+                              ≠ Prev: {swimmerForecast.driftType === 'poniente' ? 'Poniente' : swimmerForecast.driftType === 'levante' ? 'Levante' : 'Sin Deriva'}
+                            </span>
+                          )
+                        ) : (
+                          <span className="text-[7.5px] text-slate-400 block truncate">Lateral</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Fila 2: Entorno y Firma (Medusas, Agua y Autor) */}
+                    <div className="grid grid-cols-3 gap-1.5 text-center">
                       <div className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs">
-                        <span className="text-[8.5px] font-bold block uppercase opacity-75">🪼 Medusas</span>
+                        <span className="text-[8px] font-bold block uppercase opacity-75">🪼 Medusas</span>
                         <strong className="text-[10px] font-black block mt-0.5 leading-tight">
                           {swimmerMedusas}
                         </strong>
                       </div>
 
                       <div className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs">
-                        <span className="text-[8.5px] font-bold block uppercase opacity-75">💧 Agua</span>
+                        <span className="text-[8px] font-bold block uppercase opacity-75">💧 Agua</span>
                         <strong className="text-[10px] font-black block mt-0.5 leading-tight">
                           {swimmerAgua}
+                        </strong>
+                      </div>
+
+                      <div className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs">
+                        <span className="text-[8px] font-bold block uppercase opacity-75">👤 Firma</span>
+                        <strong className="text-[10px] font-black block mt-0.5 leading-tight text-indigo-700 truncate">
+                          {swimmerName && swimmerName.trim() ? swimmerName.trim() : 'Anónimo'}
                         </strong>
                       </div>
                     </div>
@@ -11322,10 +11387,21 @@ export default function App() {
                 <button 
                   type="submit"
                   disabled={isSendingSwimmerReport}
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-all shadow-md text-xs flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-all shadow-md text-xs flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                 >
                   {isSendingSwimmerReport && <Loader2 size={14} className="animate-spin" />}
-                  {swimmerIsOnlyMessage ? 'Enviar Mensaje a la Comunidad 🚀' : 'Enviar Reporte Anónimo 🚀'}
+                  {(() => {
+                    const cleanName = swimmerName ? swimmerName.trim() : '';
+                    const shortName = cleanName.length > 18 ? `${cleanName.substring(0, 16)}...` : cleanName;
+                    if (swimmerIsOnlyMessage) {
+                      return cleanName 
+                        ? `Publicar Mensaje como ${shortName} 🚀`
+                        : 'Publicar Mensaje Anónimo 🚀';
+                    }
+                    return cleanName
+                      ? `Enviar Reporte como ${shortName} 🚀`
+                      : 'Enviar Reporte Anónimo 🚀';
+                  })()}
                 </button>
               </form>
             </div>
