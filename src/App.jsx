@@ -46,11 +46,11 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 51 - Ampliación de Previsión a 5 Días y Calendario Dinámico)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 51 - Previsión 5 Días y Clima Ampliado)
 const APP_BUILD_INFO = {
   version: "v9.4.51",
   hito: "HITO_51",
-  nombreHito: "Ampliación de Previsión a 5 Días y Calendario Dinámico",
+  nombreHito: "Previsión 5 Días y Clima Ampliado (Cielo, Temp, Lluvia y Confort)",
   rama: "MEJORAS",
   fechaBuild: "2026-11-30"
 };
@@ -646,6 +646,62 @@ function getDateLabel(offset, prefix) {
   }
   return `${labelPrefix} (${day} ${monthStr})`;
 };
+
+// HITO 51.1: Metadatos meteorológicos humanizados (Cielo, WMO y Confort de Playa)
+function getWeatherMeta(wCode, cloudCover, rainMm) {
+  const code = Number(wCode);
+  if (code === 95 || code === 96 || code === 99) {
+    return { icon: "⛈️", text: "Tormenta eléctrica", color: "text-amber-600 font-bold" };
+  }
+  if (code >= 80 && code <= 82) {
+    return { icon: "🌧️", text: "Chubascos", color: "text-blue-600 font-semibold" };
+  }
+  if (code >= 61 && code <= 65) {
+    return { icon: "🌧️", text: code === 61 ? "Lluvia débil" : code === 65 ? "Lluvia fuerte" : "Lluvia moderada", color: "text-blue-600 font-semibold" };
+  }
+  if (code >= 51 && code <= 55) {
+    return { icon: "🌦️", text: "Llovizna", color: "text-blue-500 font-medium" };
+  }
+  if (code === 45 || code === 48) {
+    return { icon: "🌫️", text: "Niebla / Bruma", color: "text-slate-600 font-medium" };
+  }
+  if (rainMm > 0.5) {
+    return { icon: "🌧️", text: "Lluvia", color: "text-blue-600 font-semibold" };
+  }
+  if (code === 3 || cloudCover > 75) {
+    return { icon: "☁️", text: "Cielo cubierto", color: "text-slate-700 font-medium" };
+  }
+  if (code === 2 || (cloudCover > 30 && cloudCover <= 75)) {
+    return { icon: "⛅", text: "Nubes y claros", color: "text-slate-700 font-medium" };
+  }
+  if (code === 1 || (cloudCover > 10 && cloudCover <= 30)) {
+    return { icon: "🌤️", text: "Mayormente despejado", color: "text-slate-700 font-medium" };
+  }
+  return { icon: "☀️", text: "Despejado y soleado", color: "text-amber-600 font-medium" };
+}
+
+function getBeachWindComfort(windKnots, gustKnots) {
+  const kmh = Math.round(windKnots * 1.852);
+  const gustKmh = Math.round(gustKnots * 1.852);
+  let comfortText = "Brisa suave (playa ideal)";
+  let comfortColor = "text-emerald-700";
+  let comfortBg = "bg-emerald-50 text-emerald-700 border border-emerald-100";
+  
+  if (kmh > 30 || gustKmh > 38) {
+    comfortText = "Viento fuerte (vuela arena y sombrillas)";
+    comfortColor = "text-red-700 font-bold";
+    comfortBg = "bg-red-50 text-red-700 border border-red-200";
+  } else if (kmh > 20 || gustKmh > 28) {
+    comfortText = "Viento molesto en toalla (cuidado sombrillas)";
+    comfortColor = "text-amber-700 font-semibold";
+    comfortBg = "bg-amber-50 text-amber-700 border border-amber-200";
+  } else if (kmh > 12) {
+    comfortText = "Brisa moderada (agradable)";
+    comfortColor = "text-blue-700";
+    comfortBg = "bg-blue-50 text-blue-700 border border-blue-100";
+  }
+  return { kmh, gustKmh, comfortText, comfortColor, comfortBg };
+}
 
 /**
  * Coeficiente dinámico de energía de ola (v10.0 motor Kj).
@@ -3226,7 +3282,7 @@ export default function App() {
 
       // 1. SATÉLITE CLIMA (Añadimos visibility, dew_point_2m y cape para tormentas convectivas)
       try {
-        weatherJson = await fetchWithTimeout(`https://api.open-meteo.com/v1/forecast?latitude=${beach.lat}&longitude=${beach.lon}&hourly=temperature_2m,dew_point_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,precipitation,weather_code,uv_index,cloud_cover,visibility,cape&timezone=Europe%2FMadrid&past_days=2&forecast_days=7`);
+        weatherJson = await fetchWithTimeout(`https://api.open-meteo.com/v1/forecast?latitude=${beach.lat}&longitude=${beach.lon}&hourly=temperature_2m,apparent_temperature,dew_point_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,precipitation,weather_code,uv_index,cloud_cover,visibility,cape&timezone=Europe%2FMadrid&past_days=2&forecast_days=7`);
         setRawWeatherData(weatherJson);
       } catch (e) {
         console.warn("Satélite de clima caído. Activando auto-rescate.", e);
@@ -3509,6 +3565,7 @@ export default function App() {
 
             // Dynamic Scale Factor por 5 Sectores (F_orilla)
             const hourAirTemp = localClimateDown ? 26 : (weatherJson?.hourly?.temperature_2m?.[i] || 26);
+            const hourApparentTemp = localClimateDown ? hourAirTemp : (weatherJson?.hourly?.apparent_temperature?.[i] ?? hourAirTemp);
             const scaleFactor = getBoyaScaleFactor(selectedBeach, waveDir, windDir, windKnots, hourAirTemp);
             
             // La clasificación del sector y el factor de escala aplicado dependen 100% EXCLUSIVAMENTE de la dirección real de la ola (waveDir)
@@ -3552,13 +3609,10 @@ export default function App() {
                 if (windKnots > maxEastWind) maxEastWind = windKnots;
             }
 
-            // Traductor visual de nubosidad
-            let skyIcon = "-";
-            if (!localClimateDown) {
-              if (cloudCover <= 25) skyIcon = "☀️";
-              else if (cloudCover <= 65) skyIcon = "⛅";
-              else skyIcon = "☁️";
-            }
+            // Traductor visual de nubosidad y clima humanizado (Hito 51)
+            const weatherMeta = localClimateDown ? { icon: "-", text: "Dato no disp.", color: "text-slate-400" } : getWeatherMeta(wCode, cloudCover, rainMm);
+            const skyIcon = weatherMeta.icon;
+            const windComfort = getBeachWindComfort(windKnots, gustKnots);
 
             const energyCoef = getDynamicWaveEnergyCoefficient(waveDir, period);
             const waveEnergy = Math.round(Math.pow(effectiveWaveHeight, 2) * period * energyCoef);
@@ -3883,8 +3937,14 @@ export default function App() {
               windS: localClimateDown ? "-" : windKnots,
               gust: localClimateDown ? "-" : gustKnots,
               windDir: localClimateDown ? "-" : windDir,
+              windKmh: windComfort ? windComfort.kmh : Math.round(windKnots * 1.852),
+              gustKmh: windComfort ? windComfort.gustKmh : Math.round(gustKnots * 1.852),
+              windComfort: windComfort,
               cloudCover: cloudCover,
               skyIcon: skyIcon,
+              weatherMeta: weatherMeta,
+              airTemp: hourAirTemp,
+              apparentTemp: hourApparentTemp,
               uv: uvVal === undefined || uvVal === null ? "-" : uvVal,
               rainProb: rainProb,
               rainMm: rainMm,
@@ -3901,7 +3961,6 @@ export default function App() {
               presionMSL: localClimateDown ? "" : (weatherJson?.hourly?.pressure_msl?.[i] || ""),
               humidity: localClimateDown ? "" : (weatherJson?.hourly?.relative_humidity_2m?.[i] || ""),
               dewPoint: dewPoint,
-              airTemp: hourAirTemp,
               taroRisk: taroRisk,
               visText: visText,
               visColor: visColor,
@@ -5633,10 +5692,10 @@ export default function App() {
                     <>
                       {/* Cabecera del acordeón horario (visible en PC y móvil) */}
                       <div className="flex px-4 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 bg-slate-50/50 rounded-t-2xl mb-1.5">
-                    <span className="w-[50px] md:w-[80px]">Hora</span>
-                    <span className="flex-grow pl-4 md:pl-8">Score</span>
-                    <span className="w-[70px] md:w-[120px] text-right">Oleaje</span>
-                    <span className="w-[85px] md:w-[150px] text-right pr-6 md:pr-10">Viento</span>
+                    <span className="min-w-[110px] md:min-w-[140px]">Hora / Clima</span>
+                    <span className="flex-grow pl-2 md:pl-4">Score</span>
+                    <span className="w-[65px] md:w-[110px] text-right">Oleaje</span>
+                    <span className="w-[85px] md:w-[140px] text-right pr-6 md:pr-10">Viento</span>
                   </div>
 
                   {/* Listado en acordeón interactivo (para PC y móvil) */}
@@ -5655,12 +5714,20 @@ export default function App() {
                             onClick={() => setExpandedHourIdx(isExpanded ? null : idx)}
                             className="w-full px-4 py-3 flex items-center justify-between hover:bg-slate-50/50 transition-colors text-left"
                           >
-                            <div className="flex items-center gap-3.5 flex-grow">
+                            <div className="flex items-center gap-2 sm:gap-3 flex-grow flex-wrap sm:flex-nowrap">
                               {/* Hora */}
-                              <span className="font-bold text-slate-800 text-sm md:text-base min-w-[50px] md:min-w-[80px]">{hour.time}</span>
+                              <span className="font-bold text-slate-800 text-sm md:text-base min-w-[46px]">{hour.time}</span>
                               
+                              {/* Chip Clima + Temperatura (Opción 2) */}
+                              {!isClimateDown && (
+                                <div className="inline-flex items-center gap-1 bg-amber-50/80 border border-amber-200/70 px-2 py-0.5 rounded-lg text-xs font-bold text-slate-800 shadow-2xs shrink-0" title={`${hour.weatherMeta?.text || 'Clima'} | Temp: ${hour.airTemp !== undefined ? Math.round(hour.airTemp) : '-'}°C`}>
+                                  <span className="text-sm leading-none">{hour.weatherMeta?.icon || hour.skyIcon}</span>
+                                  <span>{hour.airTemp !== undefined ? `${Math.round(hour.airTemp)}°` : ''}</span>
+                                </div>
+                              )}
+
                               {/* Score y alerta local */}
-                              <div className="flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-2 pl-0 md:pl-4">
+                              <div className="flex items-center gap-1 md:gap-2">
                                 <span className={`inline-flex items-center justify-center px-2 py-0.5 rounded-full font-bold text-[10px] md:text-xs
                                   ${hour.hourScore > 70 ? 'bg-emerald-100 text-emerald-700' : 
                                     hour.hourScore > 40 ? 'bg-amber-100 text-amber-700' : 
@@ -5677,9 +5744,9 @@ export default function App() {
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-4 md:gap-8 shrink-0">
+                            <div className="flex items-center gap-3 sm:gap-6 md:gap-8 shrink-0">
                               {/* Olas */}
-                              <div className="text-right min-w-[70px] md:min-w-[120px]">
+                              <div className="text-right min-w-[65px] md:min-w-[110px]">
                                 <span className={`font-black text-sm md:text-base block ${hour.swellH > 0.8 ? 'text-red-500' : 'text-blue-600'}`}>
                                   {hour.swellH}m
                                 </span>
@@ -5690,10 +5757,15 @@ export default function App() {
 
                               {/* Viento */}
                               {!isClimateDown && (
-                                <div className="text-right min-w-[85px] md:min-w-[150px]">
-                                  <span className={`font-black text-xs md:text-sm block ${hour.windS > 15 ? 'text-amber-500' : 'text-slate-700'}`}>
-                                    {hour.windS} kts
-                                  </span>
+                                <div className="text-right min-w-[75px] md:min-w-[130px]">
+                                  <div className="flex items-baseline justify-end gap-1">
+                                    <span className={`font-black text-xs md:text-sm ${hour.windS > 15 ? 'text-amber-500' : 'text-slate-700'}`}>
+                                      {hour.windS} kts
+                                    </span>
+                                    <span className="text-[10px] font-semibold text-slate-400 hidden sm:inline">
+                                      ({hour.windKmh || Math.round(hour.windS * 1.852)} km/h)
+                                    </span>
+                                  </div>
                                   <span className="text-[9px] font-semibold text-slate-400 block truncate max-w-[80px] md:max-w-none">
                                     {getWindDirection(hour.windDir)}
                                   </span>
@@ -5743,35 +5815,61 @@ export default function App() {
                                   </div>
                                 </div>
 
-                                {/* Tarjeta de Viento y Rachas */}
+                                {/* Tarjeta de Viento y Confort (Hito 51) */}
                                 <div className="bg-white p-3 rounded-xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                                  <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wide">Viento</span>
+                                  <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wide">Viento y Confort</span>
                                   <div className="mt-1 font-semibold text-slate-700">
                                     {isClimateDown ? (
                                       <span className="text-slate-400">—</span>
                                     ) : (
                                       <>
-                                        <span className="font-black text-slate-800 text-sm block">{hour.windS} kts</span>
-                                        <span className="text-[9px] text-slate-400 block">Rachas: {hour.gust} kts</span>
-                                        <span className="text-[9px] text-slate-500 block">Procedencia: {getWindDirectionFullName(hour.windDir)} ({hour.windDir}°)</span>
+                                        <div className="flex items-baseline gap-1.5 flex-wrap">
+                                          <span className="font-black text-slate-800 text-sm">{hour.windS} kts</span>
+                                          <span className="text-xs font-bold text-slate-500">({hour.windKmh || Math.round(hour.windS * 1.852)} km/h)</span>
+                                        </div>
+                                        <span className="text-[9px] text-slate-400 block mt-0.5">
+                                          Rachas: {hour.gust} kts ({hour.gustKmh || Math.round(hour.gust * 1.852)} km/h)
+                                        </span>
+                                        <span className="text-[9px] text-slate-500 block">
+                                          Procedencia: {getWindDirectionFullName(hour.windDir)} ({hour.windDir}°)
+                                        </span>
+                                        {hour.windComfort && (
+                                          <span className={`text-[9.5px] font-bold inline-block mt-1.5 px-2 py-0.5 rounded ${hour.windComfort.comfortBg}`}>
+                                            {hour.windComfort.comfortText}
+                                          </span>
+                                        )}
                                       </>
                                     )}
                                   </div>
                                 </div>
 
-                                {/* Tarjeta de Cielo y Clima */}
+                                {/* Tarjeta de Cielo, Temperatura y Lluvia (Hito 51) */}
                                 <div className="bg-white p-3 rounded-xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                                  <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wide">Cielo y Lluvia</span>
-                                  <div className="mt-1 font-semibold text-slate-700 flex items-center gap-2">
+                                  <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wide">Cielo, Temp y Lluvia</span>
+                                  <div className="mt-1 font-semibold text-slate-700 flex items-start gap-2.5">
                                     {isClimateDown ? (
                                       <span className="text-slate-400">—</span>
                                     ) : (
                                       <>
-                                        <span className="text-2xl" title={`Nubosidad: ${hour.cloudCover}%`}>{hour.skyIcon}</span>
-                                        <div>
-                                          <span className="text-[10px] block">Nubes: {hour.cloudCover}%</span>
-                                          <span className="text-[10px] text-blue-600 block">
-                                            Lluvia: {hour.rainProb}% {hour.rainMm > 0 ? `(${hour.rainMm}mm)` : ''}
+                                        <span className="text-2xl shrink-0 mt-0.5" title={hour.weatherMeta?.text || `Nubosidad: ${hour.cloudCover}%`}>
+                                          {hour.weatherMeta?.icon || hour.skyIcon}
+                                        </span>
+                                        <div className="flex-grow min-w-0">
+                                          <div className="flex items-center gap-1.5 flex-wrap">
+                                            <span className="font-black text-slate-800 text-xs">
+                                              🌡️ {hour.airTemp !== undefined ? `${Math.round(hour.airTemp)}°C` : '-'}
+                                            </span>
+                                            {hour.apparentTemp !== undefined && Math.round(hour.apparentTemp) !== Math.round(hour.airTemp) && (
+                                              <span className="text-[9px] text-slate-400 font-semibold">
+                                                (Sens. {Math.round(hour.apparentTemp)}°)
+                                              </span>
+                                            )}
+                                          </div>
+                                          <span className="text-[10px] text-slate-600 font-semibold block truncate mt-0.5">
+                                            {hour.weatherMeta?.text || (hour.cloudCover <= 25 ? 'Soleado' : 'Nuboso')} ({hour.cloudCover}% nubes)
+                                          </span>
+                                          <span className={`text-[10px] block mt-0.5 font-semibold ${hour.rainProb > 25 ? 'text-blue-600 font-bold' : 'text-slate-500'}`}>
+                                            🌧️ Lluvia: {hour.rainProb}% {hour.rainMm > 0 ? `(${hour.rainMm} mm)` : '(Sin precipitación)'}
                                           </span>
                                         </div>
                                       </>
