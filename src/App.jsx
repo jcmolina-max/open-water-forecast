@@ -3047,6 +3047,119 @@ export default function App() {
     };
   }
 
+  // Calculador de Resumen General de Clima, Paseo y Playa (Hito 51 - Opción 3)
+  function getDayBeachWeatherSummary(hourlyData) {
+    if (!hourlyData || hourlyData.length === 0) return null;
+
+    let minTemp = 99;
+    let maxTemp = -99;
+    let maxRainProb = 0;
+    let totalRainMm = 0;
+    let maxWindKmh = 0;
+    let maxGustKmh = 0;
+    let maxUv = 0;
+    const weatherCounts = {};
+
+    for (const h of hourlyData) {
+      if (typeof h.airTemp === 'number') {
+        if (h.airTemp < minTemp) minTemp = h.airTemp;
+        if (h.airTemp > maxTemp) maxTemp = h.airTemp;
+      }
+      const rProb = Number(h.rainProb);
+      if (!isNaN(rProb) && rProb > maxRainProb) maxRainProb = rProb;
+      const rMm = Number(h.rainMm);
+      if (!isNaN(rMm)) totalRainMm += rMm;
+
+      const wKmh = Number(h.windKmh || Math.round(Number(h.windS || 0) * 1.852));
+      if (!isNaN(wKmh) && wKmh > maxWindKmh) maxWindKmh = wKmh;
+      const gKmh = Number(h.gustKmh || Math.round(Number(h.gust || 0) * 1.852));
+      if (!isNaN(gKmh) && gKmh > maxGustKmh) maxGustKmh = gKmh;
+
+      const uvNum = Number(h.uv);
+      if (!isNaN(uvNum) && uvNum > maxUv) maxUv = uvNum;
+
+      const wText = h.weatherMeta?.text || (h.cloudCover <= 25 ? "Despejado y soleado" : "Nubes y claros");
+      weatherCounts[wText] = (weatherCounts[wText] || 0) + 1;
+    }
+
+    if (minTemp === 99) minTemp = 16;
+    if (maxTemp === -99) maxTemp = 22;
+
+    // Clima predominante
+    let dominantWeather = "Despejado y soleado";
+    let maxCount = 0;
+    for (const [wKey, count] of Object.entries(weatherCounts)) {
+      if (count > maxCount) {
+        maxCount = count;
+        dominantWeather = wKey;
+      }
+    }
+
+    // Icono representativo (priorizando el mediodía si existe)
+    let dominantIcon = "☀️";
+    const noonHour = hourlyData.find(h => (h.time || '').startsWith('12') || (h.time || '').startsWith('13')) || hourlyData[Math.floor(hourlyData.length / 2)];
+    if (noonHour && noonHour.weatherMeta?.icon && noonHour.weatherMeta.icon !== "-") {
+      dominantIcon = noonHour.weatherMeta.icon;
+    } else if (dominantWeather.includes("Tormenta")) dominantIcon = "⛈️";
+    else if (dominantWeather.includes("Lluvia") || dominantWeather.includes("Chubascos")) dominantIcon = "🌧️";
+    else if (dominantWeather.includes("Llovizna")) dominantIcon = "🌦️";
+    else if (dominantWeather.includes("cubierto")) dominantIcon = "☁️";
+    else if (dominantWeather.includes("Nubes")) dominantIcon = "⛅";
+
+    // Evaluación de Confort para Playa / Paseo (Toalla y Sombrilla)
+    let beachComfort = {
+      title: "Playa y Paseo Ideales",
+      desc: "Brisa suave, sin molestias en toalla ni sombrillas.",
+      badge: "bg-emerald-100 text-emerald-800 border-emerald-300",
+      icon: "🏖️"
+    };
+
+    if (maxWindKmh > 30 || maxGustKmh > 38) {
+      beachComfort = {
+        title: "Viento Fuerte en la Costa",
+        desc: "Levanta arena y pueden volar sombrillas. Mejor paseo abrigado.",
+        badge: "bg-red-100 text-red-800 border-red-300",
+        icon: "🚩"
+      };
+    } else if (maxWindKmh > 20 || maxGustKmh > 28) {
+      beachComfort = {
+        title: "Brisa Intensa (Cuidado sombrillas)",
+        desc: "Viento en la arena. Asegurar toallas y sombrillas.",
+        badge: "bg-amber-100 text-amber-800 border-amber-300",
+        icon: "⛱️"
+      };
+    } else if (maxWindKmh > 12) {
+      beachComfort = {
+        title: "Brisa Agradable",
+        desc: "Sensación fresca y agradable en la arena sin molestias.",
+        badge: "bg-blue-100 text-blue-800 border-blue-300",
+        icon: "🌤️"
+      };
+    }
+
+    // Evaluación de Lluvia
+    let rainBadge = "text-slate-600 font-semibold";
+    if (maxRainProb >= 50 || totalRainMm > 1.0) {
+      rainBadge = "text-blue-700 font-black";
+    } else if (maxRainProb >= 25 || totalRainMm > 0.2) {
+      rainBadge = "text-blue-600 font-bold";
+    }
+
+    return {
+      minTemp: Math.round(minTemp),
+      maxTemp: Math.round(maxTemp),
+      dominantWeather,
+      dominantIcon,
+      maxRainProb,
+      totalRainMm: totalRainMm.toFixed(1),
+      rainBadge,
+      maxWindKmh,
+      maxGustKmh,
+      maxUv: maxUv.toFixed(1),
+      beachComfort
+    };
+  }
+
   // Traductor Unificado de Dirección de Viento/Ola (Texto o Número ➔ Grados 0º-360º)
   function parseWindDirToDegrees(val) {
     if (val === undefined || val === null || val === "") return null;
@@ -5168,6 +5281,96 @@ export default function App() {
                       <div className={`px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-1.5 shadow-2xs ${dayTrend.evening.bg}`}>
                         <span className="truncate">{dayTrend.evening.icon} 18-21h: {dayTrend.evening.label}</span>
                         <span className="text-[9px] font-black px-1.5 py-0.2 rounded bg-black/30 shrink-0">Score {dayTrend.evening.score}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* RESUMEN DE CLIMA, PLAYA Y PASEO (HITO 51 - OPCIÓN 3) */}
+            {!isLoading && currentDayData && (() => {
+              const beachWeather = getDayBeachWeatherSummary(currentDayData.hourly);
+              if (!beachWeather) return null;
+              return (
+                <div className="bg-gradient-to-r from-amber-500/10 via-sky-500/5 to-emerald-500/10 border border-amber-200/70 rounded-2xl p-3 sm:p-4 mb-4 shadow-xs animate-in fade-in duration-300">
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-amber-200/60">
+                    <div className="flex items-center gap-2">
+                      <div className="p-1.5 rounded-xl bg-amber-100 text-amber-700 border border-amber-200 shrink-0">
+                        <Sun size={17} className="text-amber-600" />
+                      </div>
+                      <div>
+                        <h3 className="text-xs sm:text-sm font-black text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
+                          <span>Día de Playa, Sol y Paseo</span>
+                          <span className="text-[10px] text-amber-800 bg-amber-100/90 px-2 py-0.5 rounded-full font-bold">
+                            {currentDayData.dayLabel.split(' ')[0]}
+                          </span>
+                        </h3>
+                        <p className="text-[10px] text-slate-500 font-medium">Previsión meteorológica general para acompañantes, paseantes y día de toalla</p>
+                      </div>
+                    </div>
+
+                    {/* Confort en Arena */}
+                    <div className={`px-2.5 py-1 rounded-xl border text-[11px] font-extrabold flex items-center gap-1.5 shrink-0 shadow-2xs ${beachWeather.beachComfort.badge}`}>
+                      <span>{beachWeather.beachComfort.icon}</span>
+                      <span>{beachWeather.beachComfort.title}</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-left">
+                    {/* 1. Cielo */}
+                    <div className="bg-white/95 p-2.5 rounded-xl border border-slate-200/70 shadow-2xs flex items-center gap-2.5">
+                      <span className="text-2xl shrink-0 leading-none">{beachWeather.dominantIcon}</span>
+                      <div className="min-w-0">
+                        <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wider block">Cielo</span>
+                        <span className="text-xs font-black text-slate-800 block truncate" title={beachWeather.dominantWeather}>{beachWeather.dominantWeather}</span>
+                        <span className="text-[9px] text-slate-400 font-semibold block">UV Máx: {beachWeather.maxUv}</span>
+                      </div>
+                    </div>
+
+                    {/* 2. Rango Térmico */}
+                    <div className="bg-white/95 p-2.5 rounded-xl border border-slate-200/70 shadow-2xs flex items-center gap-2.5">
+                      <div className="p-1.5 rounded-lg bg-orange-50 text-orange-600 font-bold text-sm shrink-0 leading-none">
+                        🌡️
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wider block">Temp. Aire</span>
+                        <span className="text-xs font-black text-orange-700 block">
+                          {beachWeather.minTemp}°C <span className="text-slate-400 font-medium">a</span> {beachWeather.maxTemp}°C
+                        </span>
+                        <span className="text-[9px] text-slate-500 font-medium block">Rango de la jornada</span>
+                      </div>
+                    </div>
+
+                    {/* 3. Lluvia */}
+                    <div className="bg-white/95 p-2.5 rounded-xl border border-slate-200/70 shadow-2xs flex items-center gap-2.5">
+                      <div className="p-1.5 rounded-lg bg-blue-50 text-blue-600 font-bold text-sm shrink-0 leading-none">
+                        🌧️
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wider block">Lluvia</span>
+                        <span className={`text-xs block truncate ${beachWeather.rainBadge}`}>
+                          {beachWeather.maxRainProb > 0 ? `${beachWeather.maxRainProb}% prob.` : 'Sin lluvia (0%)'}
+                        </span>
+                        <span className="text-[9px] text-slate-400 font-medium block truncate">
+                          {Number(beachWeather.totalRainMm) > 0 ? `${beachWeather.totalRainMm} mm acum.` : 'Día seco'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* 4. Viento en Arena */}
+                    <div className="bg-white/95 p-2.5 rounded-xl border border-slate-200/70 shadow-2xs flex items-center gap-2.5">
+                      <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 font-bold text-sm shrink-0 leading-none">
+                        💨
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wider block">Viento en Playa</span>
+                        <span className="text-xs font-black text-slate-800 block truncate">
+                          Hasta {beachWeather.maxWindKmh} km/h
+                        </span>
+                        <span className="text-[9px] text-slate-400 font-medium block truncate">
+                          Rachas: {beachWeather.maxGustKmh} km/h
+                        </span>
                       </div>
                     </div>
                   </div>
