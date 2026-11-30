@@ -46,13 +46,13 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 50 - Blindaje de Reportes, Boya Real y Archivado Histórico 60D)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 51 - Ampliación de Previsión a 5 Días y Calendario Dinámico)
 const APP_BUILD_INFO = {
-  version: "v9.4.50",
-  hito: "HITO_50",
-  nombreHito: "Blindaje de Reportes, Boya Real y Archivado Histórico 60D",
+  version: "v9.4.51",
+  hito: "HITO_51",
+  nombreHito: "Ampliación de Previsión a 5 Días y Calendario Dinámico",
   rama: "MEJORAS",
-  fechaBuild: "2026-11-22"
+  fechaBuild: "2026-11-30"
 };
 
 const APPS_SCRIPT_WEBHOOK = "https://script.google.com/macros/s/AKfycbxj05C1DArK4ZQyQ16NNXlLnCWVbPdpLMz4TUOXhyA-6IEpALmofqfRzQ3fR7oJBsgd/exec";
@@ -627,13 +627,24 @@ const BEACH_COASTAL_DEFS = {
   }
 };
 
-// Generador de etiquetas de fecha
+// Generador de etiquetas de fecha (Hito 51: soporte dinámico de días de semana)
 function getDateLabel(offset, prefix) {
   const d = new Date();
   d.setDate(d.getDate() + offset);
   const day = d.getDate();
   const monthStr = d.toLocaleString('es-ES', { month: 'short' });
-  return `${prefix} (${day} ${monthStr})`;
+  let labelPrefix = prefix;
+  if (!labelPrefix) {
+    if (offset === -1) labelPrefix = "Ayer";
+    else if (offset === 0) labelPrefix = "Hoy";
+    else if (offset === 1) labelPrefix = "Mañana";
+    else if (offset === 2) labelPrefix = "Pasado";
+    else {
+      const weekday = d.toLocaleDateString('es-ES', { weekday: 'long' });
+      labelPrefix = weekday.charAt(0).toUpperCase() + weekday.slice(1);
+    }
+  }
+  return `${labelPrefix} (${day} ${monthStr})`;
 };
 
 /**
@@ -1609,16 +1620,19 @@ function getForecastForSlot(beachKey, dateStr, hourStr, beachData, comparisonFor
   
   let targetDay = null;
   if (beachData && Array.isArray(beachData) && beachData.length > 0) {
-    const todayStr = getIsoDateString();
-    const yesterdayStr = getYesterdayIsoString();
-    if (dateStr === yesterdayStr) {
-      targetDay = beachData[0];
-    } else if (dateStr === todayStr) {
-      targetDay = beachData[1];
-    } else if (beachData[2] && dateStr === getIsoDateString(new Date(Date.now() + 86400000))) {
-      targetDay = beachData[2];
-    } else {
-      targetDay = beachData[1] || beachData[0];
+    targetDay = beachData.find(d => d.isoDate === dateStr);
+    if (!targetDay) {
+      const todayStr = getIsoDateString();
+      const yesterdayStr = getYesterdayIsoString();
+      if (dateStr === yesterdayStr) {
+        targetDay = beachData[0];
+      } else if (dateStr === todayStr) {
+        targetDay = beachData[1];
+      } else if (beachData[2] && dateStr === getIsoDateString(new Date(Date.now() + 86400000))) {
+        targetDay = beachData[2];
+      } else {
+        targetDay = beachData[1] || beachData[0];
+      }
     }
   }
 
@@ -3212,7 +3226,7 @@ export default function App() {
 
       // 1. SATÉLITE CLIMA (Añadimos visibility, dew_point_2m y cape para tormentas convectivas)
       try {
-        weatherJson = await fetchWithTimeout(`https://api.open-meteo.com/v1/forecast?latitude=${beach.lat}&longitude=${beach.lon}&hourly=temperature_2m,dew_point_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,precipitation,weather_code,uv_index,cloud_cover,visibility,cape&timezone=Europe%2FMadrid&past_days=2`);
+        weatherJson = await fetchWithTimeout(`https://api.open-meteo.com/v1/forecast?latitude=${beach.lat}&longitude=${beach.lon}&hourly=temperature_2m,dew_point_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,precipitation,weather_code,uv_index,cloud_cover,visibility,cape&timezone=Europe%2FMadrid&past_days=2&forecast_days=7`);
         setRawWeatherData(weatherJson);
       } catch (e) {
         console.warn("Satélite de clima caído. Activando auto-rescate.", e);
@@ -3222,7 +3236,7 @@ export default function App() {
 
       // 2. SATÉLITE MARINO
       try {
-        marineJson = await fetchWithTimeout(`https://marine-api.open-meteo.com/v1/marine?latitude=${beach.lat}&longitude=${beach.lon}&hourly=wave_height,wave_period,wave_direction,sea_surface_temperature,sea_level_height_msl,ocean_current_velocity,ocean_current_direction&models=best_match&timezone=Europe%2FMadrid&past_days=14`);
+        marineJson = await fetchWithTimeout(`https://marine-api.open-meteo.com/v1/marine?latitude=${beach.lat}&longitude=${beach.lon}&hourly=wave_height,wave_period,wave_direction,sea_surface_temperature,sea_level_height_msl,ocean_current_velocity,ocean_current_direction&models=best_match&timezone=Europe%2FMadrid&past_days=14&forecast_days=7`);
         setRawMarineData(marineJson);
       } catch (e) {
          setErrorDetails({ general: `El satélite marino no responde: ${e.message}` });
@@ -3233,8 +3247,18 @@ export default function App() {
       // 3. PROCESAMOS LOS DATOS
       try {
         const daysProcessed = []; 
-        const dayOffsets = [-1, 0, 1, 2];
-        const dayPrefixes = ["Ayer", "Hoy", "Mañana", "Pasado"];
+        // HITO 51: 5 días de previsión (Hoy + 4 días hacia delante) + 1 día histórico (Ayer)
+        const dayOffsets = [-1, 0, 1, 2, 3, 4];
+        const dayPrefixes = dayOffsets.map(off => {
+          if (off === -1) return "Ayer";
+          if (off === 0) return "Hoy";
+          if (off === 1) return "Mañana";
+          if (off === 2) return "Pasado";
+          const d = new Date();
+          d.setDate(d.getDate() + off);
+          const weekday = d.toLocaleDateString('es-ES', { weekday: 'long' });
+          return weekday.charAt(0).toUpperCase() + weekday.slice(1);
+        });
         
         let tempCurrentNow = null;
         const currentSystemHour = new Date().getHours();
@@ -3907,9 +3931,14 @@ export default function App() {
 
           const avgScore = validHoursCount > 0 ? Math.round(totalScore / validHoursCount) : 0;
 
+          const targetDateObj = new Date();
+          targetDateObj.setDate(targetDateObj.getDate() + offset);
+          const dayIsoStr = getIsoDateString(targetDateObj);
 
           daysProcessed.push({
             dayIndex: d,
+            offset: offset,
+            isoDate: dayIsoStr,
             dayLabel: getDateLabel(offset, dayPrefixes[d]),
             name: beach.name,
             score: avgScore,
@@ -5018,7 +5047,7 @@ export default function App() {
                     setActiveTab('forecast');
                     handleDayChange(idx);
                   }}
-                  className={`px-5 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 ${
+                  className={`px-3.5 py-2 sm:px-5 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-1.5 sm:gap-2 ${
                     activeTab === 'forecast' && selectedDay === idx 
                       ? 'bg-blue-600 text-white shadow-md' 
                       : idx === 0 
@@ -5033,7 +5062,7 @@ export default function App() {
 
               <button
                 onClick={() => setActiveTab('comparison')}
-                className={`px-5 py-2.5 rounded-xl font-bold text-sm transition-all flex items-center gap-2 ${
+                className={`px-3.5 py-2 sm:px-5 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-1.5 sm:gap-2 ${
                   activeTab === 'comparison'
                     ? 'bg-indigo-600 text-white shadow-md' 
                     : 'bg-white text-slate-500 border border-slate-200 hover:bg-slate-50'
