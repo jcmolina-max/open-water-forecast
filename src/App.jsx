@@ -46,13 +46,13 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 49 - Reunificación del Admin, Calibración Real de Sectores y Descarte de Outliers)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 50 - Blindaje de Reportes, Boya Real y Archivado Histórico 60D)
 const APP_BUILD_INFO = {
-  version: "v9.4.49",
-  hito: "HITO_49",
-  nombreHito: "Reunificación del Admin, Calibración Real de Sectores y Descarte de Outliers",
+  version: "v9.4.50",
+  hito: "HITO_50",
+  nombreHito: "Blindaje de Reportes, Boya Real y Archivado Histórico 60D",
   rama: "MEJORAS",
-  fechaBuild: "2026-11-08"
+  fechaBuild: "2026-11-22"
 };
 
 const APPS_SCRIPT_WEBHOOK = "https://script.google.com/macros/s/AKfycbxj05C1DArK4ZQyQ16NNXlLnCWVbPdpLMz4TUOXhyA-6IEpALmofqfRzQ3fR7oJBsgd/exec";
@@ -2250,6 +2250,7 @@ export default function App() {
   const [calibrationHistory, setCalibrationHistory] = useState([]);
   const [boyaRealHourlyHistory, setBoyaRealHourlyHistory] = useState([]);
   const [isCalHistoryLoading, setIsCalHistoryLoading] = useState(false);
+  const [isArchiving, setIsArchiving] = useState(false);
 
   const [latestBuoyHeight, setLatestBuoyHeight] = useState(null);
   const [latestBuoyPeriod, setLatestBuoyPeriod] = useState(null);
@@ -2402,7 +2403,7 @@ export default function App() {
   const [swimmerPlaya, setSwimmerPlaya] = useState('misericordia');
   const [swimmerFechaNado, setSwimmerFechaNado] = useState(() => getIsoDateString());
   const [swimmerHoraNado, setSwimmerHoraNado] = useState('11:00');
-  const [swimmerRealOlas, setSwimmerRealOlas] = useState(3);
+  const [swimmerRealOlas, setSwimmerRealOlas] = useState(null);
   const [swimmerRealResaca, setSwimmerRealResaca] = useState(1);
   const [swimmerRealCorriente, setSwimmerRealCorriente] = useState(1);
   const [swimmerSentidoDeriva, setSwimmerSentidoDeriva] = useState('none'); // 'poniente' | 'none' | 'levante' (Hito 47)
@@ -4232,6 +4233,11 @@ export default function App() {
     
     if (Array.isArray(boyaRealHourlyHistory) && boyaRealHourlyHistory.length > 0) {
       for (const b of boyaRealHourlyHistory) {
+        // Ignorar registros vacíos o parciales donde Puertos del Estado no emitió altura ni temperatura
+        const hasValidData = (b.altura !== null && b.altura !== undefined && !isNaN(b.altura) && b.altura !== '') ||
+                             (b.tempAgua !== null && b.tempAgua !== undefined && !isNaN(b.tempAgua) && b.tempAgua !== '');
+        if (!hasValidData) continue;
+
         let bTs = 0;
         if (b.iso) {
           bTs = new Date(b.iso).getTime();
@@ -4244,7 +4250,7 @@ export default function App() {
         }
         if (!isNaN(bTs) && bTs > 0) {
           const diff = Math.abs(bTs - targetTs);
-          if (diff < minDiff && diff <= 90 * 60 * 1000) {
+          if (diff < minDiff && diff <= 120 * 60 * 1000) {
             minDiff = diff;
             matched = b;
           }
@@ -4253,35 +4259,51 @@ export default function App() {
     }
 
     if (matched) {
-      if (matched.altura !== null && matched.altura !== undefined && !isNaN(matched.altura)) {
-        setAdminBoyaAltura(Number(matched.altura).toFixed(2));
+      const bAlt = (matched.altura !== null && matched.altura !== undefined && !isNaN(matched.altura))
+        ? Number(matched.altura).toFixed(2)
+        : (portusRealData && portusRealData.altura ? String(portusRealData.altura) : (latestBuoyHeight ? String(latestBuoyHeight) : ''));
+      if (bAlt) setAdminBoyaAltura(bAlt);
+
+      const bTemp = (matched.tempAgua !== null && matched.tempAgua !== undefined && !isNaN(matched.tempAgua))
+        ? Number(matched.tempAgua).toFixed(1)
+        : (portusRealData && portusRealData.tempAgua ? String(portusRealData.tempAgua) : (latestBuoyTemp ? String(latestBuoyTemp) : ''));
+      if (bTemp) setAdminBoyaTemp(bTemp);
+
+      const bDir = (matched.dirOla !== null && matched.dirOla !== undefined && !isNaN(matched.dirOla))
+        ? Math.round(matched.dirOla)
+        : (portusRealData && portusRealData.dirOleaje ? Math.round(portusRealData.dirOleaje) : (latestBuoyDir ? Math.round(latestBuoyDir) : null));
+      if (bDir !== null) {
+        setAdminBoyaDireccion(String(bDir));
+        setAdminWavePropDir(String(((bDir + 180) % 360)));
       }
-      if (matched.tempAgua !== null && matched.tempAgua !== undefined && !isNaN(matched.tempAgua)) {
-        setAdminBoyaTemp(Number(matched.tempAgua).toFixed(1));
-      }
-      if (matched.dirOla !== null && matched.dirOla !== undefined && !isNaN(matched.dirOla)) {
-        setAdminBoyaDireccion(String(Math.round(matched.dirOla)));
-        setAdminWavePropDir(String(((Math.round(matched.dirOla) + 180) % 360)));
-      }
+
       if (matched.periodo !== null && matched.periodo !== undefined && !isNaN(matched.periodo)) {
         setAdminBoyaPeriodo(Number(matched.periodo).toFixed(1));
       } else if (portusRealData && (portusRealData.periodoPico || portusRealData.periodoMedio)) {
         setAdminBoyaPeriodo(String(portusRealData.periodoPico || portusRealData.periodoMedio));
       }
+
       if (matched.vientoKnots !== null && matched.vientoKnots !== undefined && !isNaN(matched.vientoKnots)) {
         const kts = Number(matched.vientoKnots).toFixed(1);
         const ms = (matched.vientoKnots / 1.94384).toFixed(1);
         setAdminRealVientoFza(`${kts} kts (${ms} m/s)`);
         setAdminVientoMs(ms);
+      } else if (portusRealData && portusRealData.vientoNudos) {
+        setAdminRealVientoFza(`${portusRealData.vientoNudos} kts`);
+        if (portusRealData.vientoMs) setAdminVientoMs(String(portusRealData.vientoMs));
       }
+
       if (matched.dirViento !== null && matched.dirViento !== undefined && !isNaN(matched.dirViento)) {
         const card = getWindDirection(matched.dirViento).replace(/[^A-Z]/g, '').trim();
         setAdminRealVientoDir(card || `${Math.round(matched.dirViento)}º`);
+      } else if (portusRealData && portusRealData.dirViento) {
+        const card = getWindDirection(portusRealData.dirViento).replace(/[^A-Z]/g, '').trim();
+        setAdminRealVientoDir(card || `${portusRealData.dirViento}º`);
       }
 
       setAdminAutoLoadStatus({
         type: 'success',
-        text: `⚡ Datos cargados de Boya (${matched.hora || cleanH}): Hs ${matched.altura ? Number(matched.altura).toFixed(2) + 'm' : '—'}, ${matched.tempAgua ? Number(matched.tempAgua).toFixed(1) + 'ºC' : '—'}, ${matched.vientoKnots ? Number(matched.vientoKnots).toFixed(1) + ' kt' : '—'}`
+        text: `⚡ Datos cargados de Boya (${matched.hora || cleanH}): Hs ${bAlt ? bAlt + 'm' : '—'}, ${bTemp ? bTemp + 'ºC' : '—'}, ${matched.vientoKnots ? Number(matched.vientoKnots).toFixed(1) + ' kt' : (portusRealData?.vientoNudos ? portusRealData.vientoNudos + ' kt' : '—')}`
       });
     } else if (portusRealData || latestBuoyHeight) {
       // Fallback a última telemetría viva disponible de Boya
@@ -4319,6 +4341,24 @@ export default function App() {
         type: 'error',
         text: `⚠️ No se encontraron lecturas horarias oficiales para esa fecha y hora (${adminFechaNado} ${cleanH}).`
       });
+    }
+  };
+
+  const handleTriggerArchiveSheets = async () => {
+    if (!window.confirm("¿Deseas archivar los registros con más de 60 días a las hojas 'HISTORICO_CALIBRACION' y 'HISTORICO_BOYA_REAL'?\n\nTus datos se conservarán al 100% y las hojas activas quedarán más ligeras y rápidas.")) {
+      return;
+    }
+    setIsArchiving(true);
+    try {
+      const targetUrl = typeof APPS_SCRIPT_WEBHOOK !== 'undefined' ? APPS_SCRIPT_WEBHOOK : (typeof WEBHOOK_URL !== 'undefined' ? WEBHOOK_URL : '');
+      const res = await fetch(`${targetUrl}?action=archivar_datos&dias=60`);
+      const data = await res.json();
+      alert(`✅ Archivado completado:\n\n${data.mensaje || 'Registros archivados con éxito.'}`);
+      fetchCalibrationHistory();
+    } catch (err) {
+      alert("Aviso: Solicitud enviada. Si tu navegador bloquea la lectura directa por CORS, recuerda que también puedes ejecutar el archivado desde el menú '🌊 OpenWater Admin' en Google Sheets.");
+    } finally {
+      setIsArchiving(false);
     }
   };
 
@@ -4492,6 +4532,13 @@ export default function App() {
 
   async function handleSendSwimmerReport(e) {
     e.preventDefault();
+    if (!swimmerIsOnlyMessage && (swimmerRealOlas === null || swimmerRealOlas === undefined)) {
+      setSwimmerReportStatus({ 
+        type: 'error', 
+        text: '⚠️ Por favor, selecciona la altura de olas observada (del 1 al 5) para enviar tu reporte.' 
+      });
+      return;
+    }
     setIsSendingSwimmerReport(true);
     setSwimmerReportStatus(null);
     
@@ -4595,6 +4642,7 @@ export default function App() {
       setSwimmerIsOnlyMessage(false);
       setSwimmerSentidoDeriva('none');
       setSwimmerBiasChip(null);
+      setSwimmerRealOlas(null);
       
       setTimeout(() => {
         fetchCalibrationHistory();
@@ -5519,7 +5567,10 @@ export default function App() {
                            </div>
                          </div>
                           <button
-                            onClick={() => setIsSwimmerModalOpen(true)}
+                            onClick={() => {
+                              setSwimmerRealOlas(null);
+                              setIsSwimmerModalOpen(true);
+                            }}
                             className="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2 text-xs w-full sm:w-auto cursor-pointer"
                           >
                             📝 ¿Nadaste ayer? Reportar estado
@@ -6255,7 +6306,7 @@ export default function App() {
                 setSwimmerPlaya(selectedBeach);
                 const currentHour = new Date().getHours();
                 setSwimmerHoraNado(`${currentHour.toString().padStart(2, '0')}:00`);
-                setSwimmerRealOlas(3);
+                setSwimmerRealOlas(null);
                 setSwimmerRealResaca(1);
                 setSwimmerRealCorriente(1);
                 setSwimmerSensaciones('');
@@ -6871,17 +6922,29 @@ export default function App() {
                 </form>
               ) : (
                 <>
-                  {/* HITO 37: Indicador Visual de Versión y Entorno en Panel de Admin */}
-                  <div className="bg-slate-900 text-white px-3.5 py-2.5 rounded-2xl mb-4 flex items-center justify-between shadow-md border border-slate-800">
+                  {/* HITO 37/50: Indicador Visual de Versión, Entorno y Utilidades en Panel de Admin */}
+                  <div className="bg-slate-900 text-white px-3.5 py-2.5 rounded-2xl mb-4 flex flex-wrap items-center justify-between gap-2 shadow-md border border-slate-800">
                     <div className="flex items-center gap-2 text-xs font-black tracking-wide">
                       <span className="bg-emerald-400 text-slate-950 px-2 py-0.5 rounded text-[10px] uppercase font-black tracking-wider">
                         ENTORNO {APP_BUILD_INFO.rama}
                       </span>
                       <span className="text-slate-200">🛠️ {APP_BUILD_INFO.hito} — {APP_BUILD_INFO.nombreHito}</span>
                     </div>
-                    <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">
-                      Build: {APP_BUILD_INFO.fechaBuild} ({APP_BUILD_INFO.version})
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleTriggerArchiveSheets}
+                        disabled={isArchiving}
+                        className="bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/30 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-all"
+                        title="Archivar registros antiguos (>60 días) en HISTORICO_CALIBRACION y HISTORICO_BOYA_REAL"
+                      >
+                        {isArchiving ? <Loader2 className="w-3 h-3 animate-spin" /> : <span>📦</span>}
+                        {isArchiving ? 'Archivando...' : 'Archivar Hojas (>60d)'}
+                      </button>
+                      <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">
+                        Build: {APP_BUILD_INFO.fechaBuild} ({APP_BUILD_INFO.version})
+                      </span>
+                    </div>
                   </div>
 
                   {/* PESTAÑAS NAVEGACIÓN ADMIN */}
@@ -10916,39 +10979,67 @@ export default function App() {
                     )}
                   
                     {/* Olas */}
-                    <div className="space-y-1">
+                    <div className={`space-y-1 p-2.5 rounded-xl border transition-all ${
+                      swimmerRealOlas === null 
+                        ? 'bg-amber-50/70 border-amber-300 shadow-xs' 
+                        : 'bg-white border-slate-200/80 shadow-2xs'
+                    }`}>
                       <div className="flex justify-between items-center text-xs">
-                        <span className="font-bold text-slate-700">Olas:</span>
+                        <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                          <span>🌊 Olas:</span>
+                          {swimmerRealOlas === null ? (
+                            <span className="text-[9px] font-black text-amber-800 bg-amber-200/90 border border-amber-300 px-1.5 py-0.2 rounded-full uppercase animate-pulse">
+                              *Obligatorio
+                            </span>
+                          ) : (
+                            <span className="text-[9px] font-black text-emerald-700 bg-emerald-100 border border-emerald-300 px-1.5 py-0.2 rounded-full">
+                              ✓ Nivel {swimmerRealOlas}
+                            </span>
+                          )}
+                        </span>
                         <div className="flex gap-1.5">
                           {[1,2,3,4,5].map(v => (
                             <button 
                               type="button" key={v}
-                              onClick={() => setSwimmerRealOlas(v)}
-                              className={`w-6 h-6 rounded-full font-bold text-xs flex items-center justify-center transition-colors ${swimmerRealOlas === v ? 'bg-blue-600 text-white shadow' : 'bg-white text-slate-400 border border-slate-200 hover:bg-slate-100'}`}
+                              onClick={() => {
+                                setSwimmerRealOlas(v);
+                                if (swimmerReportStatus?.type === 'error') setSwimmerReportStatus(null);
+                              }}
+                              className={`w-7 h-7 rounded-xl font-black text-xs flex items-center justify-center transition-all cursor-pointer ${
+                                swimmerRealOlas === v 
+                                  ? 'bg-blue-600 text-white shadow-md scale-105 ring-2 ring-blue-400/50' 
+                                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                              }`}
                             >
                               {v}
                             </button>
                           ))}
                         </div>
                       </div>
-                      {swimmerRealOlas && (
-                        <div className="text-[10px] text-right font-bold text-blue-600 italic">
+
+                      {swimmerRealOlas ? (
+                        <div className="text-[10px] text-right font-bold text-blue-600 italic pt-0.5">
                           {swimmerRealOlas === 1 && "1/5 (0.05m) • Plato: Mar balsa, nadas sin turbulencia alguna"}
                           {swimmerRealOlas === 2 && "2/5 (0.20m) • Rizado suave: Mar rizado, no interrumpe la respiración"}
                           {swimmerRealOlas === 3 && "3/5 (0.45m) • Marejada / Incómodo: Salpica al respirar, girar cabeza"}
                           {swimmerRealOlas === 4 && "4/5 (0.80m) • Fuerte / Oleaje: Dificultad para orientarse, picado"}
                           {swimmerRealOlas === 5 && "5/5 (1.20m) • Muy Duro / Rompiente: Impide nadar con normalidad"}
                         </div>
+                      ) : (
+                        <div className="text-[10px] text-right font-bold text-amber-800 italic pt-0.5 animate-pulse">
+                          👆 Selecciona del 1 al 5 según cómo sentiste las olas en la orilla
+                        </div>
                       )}
 
-                      {/* Semáforo de Desvío en Vivo */}
+                      {/* Semáforo de Desvío en Vivo (Solo si hay ola seleccionada) */}
                       {(() => {
-                        const swimmerObsWave = swimmerScaleToMeters(swimmerRealOlas) || 0.45;
+                        if (swimmerRealOlas === null) return null;
+                        const swimmerObsWave = swimmerScaleToMeters(swimmerRealOlas) || 0.05;
                         const swimmerAppWave = swimmerForecast ? swimmerForecast.swellH : 0.25;
                         const waveDiff = Math.abs(swimmerObsWave - swimmerAppWave);
                         const waveDiffPct = swimmerObsWave > 0 ? (waveDiff / swimmerObsWave) * 100 : 0;
                         return (
-                          <div className="mt-2 p-2 rounded-xl border flex flex-col gap-1 transition-all bg-white border-slate-200/90 shadow-2xs">
+                          <div className="mt-2 p-2 rounded-xl border flex flex-col gap-1 transition-all bg-slate-50/80 border-slate-200/90 shadow-2xs">
                             <div className="flex items-center justify-between text-[10px] font-black">
                               <span className="text-slate-600">📊 Previsión app ({swimmerAppWave.toFixed(2)}m):</span>
                               {waveDiff <= 0.10 ? (
@@ -11201,6 +11292,144 @@ export default function App() {
                   />
                 </div>
 
+                {/* TARJETA DE CONFIRMACIÓN RESUMEN ANTES DE ENVIAR (PUNTO 3) */}
+                {swimmerIsOnlyMessage ? (
+                  <div className="bg-slate-50 p-2.5 rounded-2xl border border-slate-200 text-xs space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-black uppercase text-slate-500">
+                      <span>📋 Resumen del Envío</span>
+                      <span className="text-indigo-600 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full font-bold">📢 Mensaje a la Comunidad</span>
+                    </div>
+                    <p className="text-[10.5px] text-slate-600 font-medium">
+                      {swimmerName && swimmerName.trim() ? (
+                        <>Publicarás este aviso como <b>{swimmerName.trim()}</b> en el muro de la comunidad sin enviar datos físicos de oleaje.</>
+                      ) : (
+                        <>Publicarás este aviso como <b>Anónimo</b> en el muro de la comunidad sin enviar datos físicos de oleaje.</>
+                      )}
+                    </p>
+                  </div>
+                ) : (
+                  <div className={`p-2.5 rounded-2xl border text-xs space-y-2 transition-all ${
+                    swimmerRealOlas === null 
+                      ? 'bg-amber-50/90 border-amber-300 text-amber-950 shadow-xs' 
+                      : 'bg-slate-50 border-slate-200 text-slate-900'
+                  }`}>
+                    <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider">
+                      <span className="flex items-center gap-1 text-slate-700">
+                        📋 <span>Resumen de tu Reporte</span>
+                      </span>
+                      {swimmerRealOlas === null ? (
+                        <span className="text-[9px] bg-amber-200 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-full font-black animate-pulse">
+                          ⚠️ Falta seleccionar olas
+                        </span>
+                      ) : (
+                        <span className="text-[9px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-full font-black flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                          ✓ Listo para Enviar
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Fila 1: Estado del Mar (Olas, Resaca y Deriva con Acierto) */}
+                    <div className="grid grid-cols-3 gap-1.5 text-center">
+                      {/* Olas */}
+                      <div className={`p-1.5 rounded-xl border flex flex-col justify-between ${
+                        swimmerRealOlas === null 
+                          ? 'bg-amber-100/80 border-amber-300 text-amber-900' 
+                          : 'bg-white border-slate-200 text-slate-800 shadow-2xs'
+                      }`}>
+                        <span className="text-[8px] font-bold uppercase opacity-75 block">🌊 Olas</span>
+                        <strong className="text-[9.5px] font-black block my-0.5 leading-tight">
+                          {swimmerRealOlas === 1 && "1 • Balsa (0.05m)"}
+                          {swimmerRealOlas === 2 && "2 • Rizado (0.20m)"}
+                          {swimmerRealOlas === 3 && "3 • Marejada (0.45m)"}
+                          {swimmerRealOlas === 4 && "4 • Olas (0.80m)"}
+                          {swimmerRealOlas === 5 && "5 • Rompiente (>1m)"}
+                          {swimmerRealOlas === null && "⚠️ Sin Marcar"}
+                        </strong>
+                        <span className="text-[7.5px] font-extrabold text-slate-400 block truncate">
+                          {swimmerForecast ? `Prev: ${swimmerForecast.swellH.toFixed(2)}m` : 'Orilla'}
+                        </span>
+                      </div>
+
+                      {/* Resaca */}
+                      <div className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs flex flex-col justify-between">
+                        <span className="text-[8px] font-bold uppercase opacity-75 block">⚠️ Resaca</span>
+                        <strong className="text-[9.5px] font-black block my-0.5 leading-tight text-red-600">
+                          {swimmerRealResaca === 1 && "1/5 • Nula"}
+                          {swimmerRealResaca === 2 && "2/5 • Leve"}
+                          {swimmerRealResaca === 3 && "3/5 • Media"}
+                          {swimmerRealResaca === 4 && "4/5 • Fuerte"}
+                          {swimmerRealResaca === 5 && "5/5 • Extrema"}
+                        </strong>
+                        {swimmerForecast ? (
+                          swimmerRealResaca === swimmerForecast.predictedResacaNum ? (
+                            <span className="text-[7.5px] font-black bg-emerald-100 text-emerald-800 px-1 py-0.2 rounded block truncate">
+                              ✓ Coincide
+                            </span>
+                          ) : (
+                            <span className="text-[7.5px] font-bold bg-slate-100 text-slate-500 px-1 py-0.2 rounded block truncate">
+                              ≠ Prev: {swimmerForecast.predictedResacaNum}/5
+                            </span>
+                          )
+                        ) : (
+                          <span className="text-[7.5px] text-slate-400 block truncate">Fondo</span>
+                        )}
+                      </div>
+
+                      {/* Deriva / Sentido */}
+                      <div className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs flex flex-col justify-between">
+                        <span className="text-[8px] font-bold uppercase opacity-75 block">🧭 Deriva</span>
+                        <strong className="text-[9.5px] font-black block my-0.5 leading-tight text-indigo-700 truncate">
+                          {swimmerSentidoDeriva === 'poniente' ? '⬅️ Poniente' : swimmerSentidoDeriva === 'levante' ? '➡️ Levante' : '⚪ Sin Deriva'}
+                        </strong>
+                        {swimmerForecast ? (
+                          swimmerSentidoDeriva === swimmerForecast.driftType ? (
+                            <span className="text-[7.5px] font-black bg-emerald-100 text-emerald-800 px-1 py-0.2 rounded block truncate">
+                              🎯 Acierto
+                            </span>
+                          ) : (
+                            <span className="text-[7.5px] font-bold bg-slate-100 text-slate-500 px-1 py-0.2 rounded block truncate">
+                              ≠ Prev: {swimmerForecast.driftType === 'poniente' ? 'Poniente' : swimmerForecast.driftType === 'levante' ? 'Levante' : 'Sin Deriva'}
+                            </span>
+                          )
+                        ) : (
+                          <span className="text-[7.5px] text-slate-400 block truncate">Lateral</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Fila 2: Entorno y Firma (Medusas, Agua y Autor) */}
+                    <div className="grid grid-cols-3 gap-1.5 text-center">
+                      <div className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs">
+                        <span className="text-[8px] font-bold block uppercase opacity-75">🪼 Medusas</span>
+                        <strong className="text-[10px] font-black block mt-0.5 leading-tight">
+                          {swimmerMedusas}
+                        </strong>
+                      </div>
+
+                      <div className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs">
+                        <span className="text-[8px] font-bold block uppercase opacity-75">💧 Agua</span>
+                        <strong className="text-[10px] font-black block mt-0.5 leading-tight">
+                          {swimmerAgua}
+                        </strong>
+                      </div>
+
+                      <div className="p-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 shadow-2xs">
+                        <span className="text-[8px] font-bold block uppercase opacity-75">👤 Firma</span>
+                        <strong className="text-[10px] font-black block mt-0.5 leading-tight text-indigo-700 truncate">
+                          {swimmerName && swimmerName.trim() ? swimmerName.trim() : 'Anónimo'}
+                        </strong>
+                      </div>
+                    </div>
+
+                    {swimmerRealOlas === null && (
+                      <p className="text-[9.5px] text-amber-800 font-bold text-center pt-0.5">
+                        Por favor, marca arriba del 1 al 5 las olas que has percibido en la orilla.
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {swimmerReportStatus && (
                   <div className={`p-3 rounded-xl text-xs font-bold text-center border ${swimmerReportStatus.type === 'success' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-600 border-red-200'}`}>
                     {swimmerReportStatus.text}
@@ -11210,10 +11439,21 @@ export default function App() {
                 <button 
                   type="submit"
                   disabled={isSendingSwimmerReport}
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-all shadow-md text-xs flex items-center justify-center gap-2 disabled:opacity-50"
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-all shadow-md text-xs flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
                 >
                   {isSendingSwimmerReport && <Loader2 size={14} className="animate-spin" />}
-                  {swimmerIsOnlyMessage ? 'Enviar Mensaje a la Comunidad 🚀' : 'Enviar Reporte Anónimo 🚀'}
+                  {(() => {
+                    const cleanName = swimmerName ? swimmerName.trim() : '';
+                    const shortName = cleanName.length > 18 ? `${cleanName.substring(0, 16)}...` : cleanName;
+                    if (swimmerIsOnlyMessage) {
+                      return cleanName 
+                        ? `Publicar Mensaje como ${shortName} 🚀`
+                        : 'Publicar Mensaje Anónimo 🚀';
+                    }
+                    return cleanName
+                      ? `Enviar Reporte como ${shortName} 🚀`
+                      : 'Enviar Reporte Anónimo 🚀';
+                  })()}
                 </button>
               </form>
             </div>
