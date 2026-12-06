@@ -2623,7 +2623,8 @@ export default function App() {
       return JSON.parse(localStorage.getItem('openwater_calibracion_sectores') || 'null');
     } catch(e) { return null; }
   });
-  const [isCalibrationMapOpen, setIsCalibrationMapOpen] = useState(false);
+  const [isBeachDropdownOpen, setIsBeachDropdownOpen] = useState(false);
+  const [isAdminCalibMapExpanded, setIsAdminCalibMapExpanded] = useState(true);
   const [cloudConfigAlertas, setCloudConfigAlertas] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('openwater_config_alertas') || '[]');
@@ -3456,15 +3457,15 @@ export default function App() {
     return bMap[sectorKey] !== undefined ? bMap[sectorKey] : 0.50;
   }
 
-  // HITO 52.3: Matriz de Calibración 7 Playas × 5 Sectores (Píldora discreta + Modal bajo demanda)
+  // HITO 52.3: Matriz de Calibración 7 Playas × 5 Sectores (Desplegable Opción 3 + Barra Horaria Idea A + Mapa 7x5 en Panel Admin)
   const CALIBRATION_BEACHES_LIST = [
-    { key: 'misericordia', label: 'La Misericordia' },
-    { key: 'malagueta', label: 'La Malagueta' },
-    { key: 'pedregalejo', label: 'Pedregalejo' },
-    { key: 'los_alamos', label: 'Los Álamos' },
-    { key: 'bajondillo', label: 'El Bajondillo' },
-    { key: 'rincon_victoria', label: 'Rincón de la Victoria' },
-    { key: 'cala_del_moral', label: 'La Cala del Moral' }
+    { key: 'misericordia', label: 'La Misericordia', fullLabel: 'La Misericordia' },
+    { key: 'malagueta', label: 'La Malagueta', fullLabel: 'La Malagueta' },
+    { key: 'pedregalejo', label: 'Pedregalejo', fullLabel: 'Pedregalejo' },
+    { key: 'cala_del_moral', label: 'La Cala del Moral', fullLabel: 'La Cala del Moral' },
+    { key: 'rincon_victoria', label: 'Rincón de la Victoria', fullLabel: 'Rincón de la Victoria' },
+    { key: 'los_alamos', label: 'Los Álamos', fullLabel: 'Los Álamos (Torremolinos)' },
+    { key: 'bajondillo', label: 'El Bajondillo', fullLabel: 'El Bajondillo (Torremolinos)' }
   ];
 
   const CALIBRATION_SECTORS_LIST = [
@@ -3472,7 +3473,7 @@ export default function App() {
     { id: 'levante', label: 'Levante', shortLabel: 'Levante' },
     { id: 'sur', label: 'Sur', shortLabel: 'Sur' },
     { id: 'poniente', label: 'Poniente', shortLabel: 'Poniente' },
-    { id: 'terral', label: 'Terral', shortLabel: 'Terral' }
+    { id: 'terral', label: 'Tierra/Terral', shortLabel: 'Tierra/Terral' }
   ];
 
   const calibrationMatrix7x5 = useMemo(() => {
@@ -3584,12 +3585,12 @@ export default function App() {
         sectorId: secDef.id,
         sectorLabel: secDef.label,
         shortSectorLabel: secDef.shortLabel,
-        dot: '🟢',
-        shortBadge: 'Calibrado',
+        dot: '✓',
+        shortBadge: cell.nados > 0 ? `${cell.nados} rep.` : 'Calibrado',
         pillText: cell.nados > 0
-          ? `Sector ${secDef.label} calibrado (${cell.nados} nados)`
-          : `Sector ${secDef.label} calibrado por el club`,
-        pillClass: 'bg-emerald-50/90 hover:bg-emerald-100/90 text-emerald-700 border-emerald-200/80',
+          ? `Ajustada con ${cell.nados} reportes · Sector ${secDef.label}`
+          : `Ajustada por el club · Sector ${secDef.label}`,
+        pillClass: 'bg-emerald-50/90 text-emerald-700 border-emerald-200/80',
         badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200'
       };
     }
@@ -3600,10 +3601,10 @@ export default function App() {
         sectorLabel: secDef.label,
         shortSectorLabel: secDef.shortLabel,
         dot: '🟡',
-        shortBadge: cell.nados > 0 ? `${cell.nados}/3 nados` : 'En ajuste',
+        shortBadge: cell.nados > 0 ? `${cell.nados}/3 rep.` : 'En ajuste',
         pillText: cell.nados > 0
-          ? `Sector ${secDef.label} en calibración (${cell.nados}/3)`
-          : `Sector ${secDef.label} en ajuste preliminar`,
+          ? `En ajuste (${cell.nados}/3 reportes en ${secDef.label}) · ¿Nadas hoy?`
+          : `En ajuste preliminar (${secDef.label}) · ¿Nadas hoy?`,
         pillClass: 'bg-amber-50/90 hover:bg-amber-100/90 text-amber-800 border-amber-200/80',
         badgeClass: 'bg-amber-50 text-amber-700 border-amber-200'
       };
@@ -3615,15 +3616,15 @@ export default function App() {
       shortSectorLabel: secDef.shortLabel,
       dot: '🧪',
       shortBadge: 'Teórico',
-      pillText: `Sector ${secDef.label} en modelo teórico · ¿Nadas hoy?`,
+      pillText: `Modelo teórico en ${secDef.label} · ¿Nadas hoy?`,
       pillClass: 'bg-slate-50 hover:bg-indigo-50/70 text-slate-600 hover:text-indigo-700 border-slate-200/90',
       badgeClass: 'bg-slate-100 text-slate-600 border-slate-200'
     };
   }
 
-  function getBeachCalibrationDot(beachKey) {
+  function getBeachCalibrationTag(beachKey) {
     const bRow = calibrationMatrix7x5.matrix?.[beachKey];
-    if (!bRow) return '⚪';
+    if (!bRow) return { label: 'Teórica', badgeClass: 'bg-slate-100 text-slate-500 border-slate-200' };
     let calCount = 0;
     let partCount = 0;
     let totalNados = 0;
@@ -3632,9 +3633,31 @@ export default function App() {
       else if (c.status === 'partial') partCount += 1;
       totalNados += (c.nados || 0);
     });
-    if (calCount >= 2 || totalNados >= 10) return '🟢';
-    if (calCount >= 1 || partCount >= 1 || totalNados >= 1) return '🟡';
-    return '⚪';
+    if (calCount >= 2 || totalNados >= 10) {
+      return { label: 'Calibrada', badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+    }
+    if (calCount >= 1 || partCount >= 1 || totalNados >= 1) {
+      return { label: 'En ajuste', badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' };
+    }
+    return { label: 'Teórica', badgeClass: 'bg-slate-100 text-slate-500 border-slate-200' };
+  }
+
+  function openSwimmerReportPrefilled(beachKey, dateIso, timeStr) {
+    setSwimmerPlaya(beachKey || selectedBeach);
+    if (dateIso) setSwimmerFechaNado(dateIso);
+    else setSwimmerFechaNado(getIsoDateString());
+    if (timeStr) {
+      setSwimmerHoraNado(timeStr);
+    } else {
+      const currentHour = new Date().getHours();
+      setSwimmerHoraNado(`${currentHour.toString().padStart(2, '0')}:00`);
+    }
+    setSwimmerRealOlas(null);
+    setSwimmerRealResaca(1);
+    setSwimmerRealCorriente(1);
+    setSwimmerSensaciones('');
+    setSwimmerReportStatus(null);
+    setIsSwimmerModalOpen(true);
   }
 
   function getDominantSectorForDay(hourlyArr, beachKey) {
@@ -5534,21 +5557,62 @@ export default function App() {
               <span className="hidden sm:inline">Actualizar</span>
             </button>
 
-            <div className="flex items-center gap-2 bg-slate-100 p-2 rounded-xl w-full md:w-auto border border-slate-200 flex-1 md:flex-none overflow-hidden">
-              <MapPin className="text-slate-400 ml-1 md:ml-2 shrink-0" size={20} />
-              <select 
-                value={selectedBeach} 
-                onChange={(e) => handleSelectBeach(e.target.value)}
-                className="bg-transparent font-bold text-slate-700 py-1.5 pr-4 pl-1 md:pl-2 outline-none w-full md:min-w-[14rem] md:max-w-[22rem] cursor-pointer text-ellipsis overflow-hidden"
+            {/* HITO 52.3: Desplegable Personalizado de Playas (Opción 3: limpio cerrado + etiqueta discreta al abrir + orden geográfico) */}
+            <div className="relative flex-1 md:flex-none w-full md:w-auto">
+              <button
+                type="button"
+                onClick={() => setIsBeachDropdownOpen(prev => !prev)}
+                aria-haspopup="listbox"
+                aria-expanded={isBeachDropdownOpen}
+                className="flex items-center justify-between gap-2 bg-slate-100 hover:bg-slate-200/70 transition-colors p-2 px-3 rounded-xl w-full md:min-w-[16rem] md:max-w-[22rem] border border-slate-200 cursor-pointer"
               >
-                <option value="misericordia">{getBeachCalibrationDot('misericordia')} La Misericordia</option>
-                <option value="malagueta">{getBeachCalibrationDot('malagueta')} La Malagueta</option>
-                <option value="pedregalejo">{getBeachCalibrationDot('pedregalejo')} Pedregalejo</option>
-                <option value="los_alamos">{getBeachCalibrationDot('los_alamos')} Los Álamos (Torremolinos)</option>
-                <option value="bajondillo">{getBeachCalibrationDot('bajondillo')} El Bajondillo (Torremolinos)</option>
-                <option value="rincon_victoria">{getBeachCalibrationDot('rincon_victoria')} Rincón de la Victoria</option>
-                <option value="cala_del_moral">{getBeachCalibrationDot('cala_del_moral')} La Cala del Moral</option>
-              </select>
+                <span className="flex items-center gap-2 min-w-0">
+                  <MapPin className="text-slate-400 shrink-0" size={19} />
+                  <span className="font-bold text-slate-700 py-1 truncate text-sm">
+                    {(CALIBRATION_BEACHES_LIST.find(b => b.key === selectedBeach)?.fullLabel) || 'La Misericordia'}
+                  </span>
+                </span>
+                <ChevronDown
+                  size={17}
+                  className={`text-slate-400 shrink-0 transition-transform duration-150 ${isBeachDropdownOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {isBeachDropdownOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setIsBeachDropdownOpen(false)}
+                  />
+                  <div
+                    role="listbox"
+                    className="absolute right-0 mt-1.5 w-full min-w-[260px] bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-50 overflow-hidden animate-in fade-in slide-in-from-top-1 duration-150"
+                  >
+                    {CALIBRATION_BEACHES_LIST.map(b => {
+                      const isSel = b.key === selectedBeach;
+                      const bTag = getBeachCalibrationTag(b.key);
+                      return (
+                        <button
+                          key={b.key}
+                          type="button"
+                          role="option"
+                          aria-selected={isSel}
+                          onClick={() => {
+                            handleSelectBeach(b.key);
+                            setIsBeachDropdownOpen(false);
+                          }}
+                          className={`w-full px-3.5 py-2.5 text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${isSel ? 'bg-blue-50/80 text-blue-800 font-black' : 'text-slate-700 font-semibold hover:bg-slate-50'}`}
+                        >
+                          <span className="truncate">{b.fullLabel}</span>
+                          <span className={`shrink-0 px-2 py-0.5 rounded-full border text-[10px] font-bold ${bTag.badgeClass}`}>
+                            {bTag.label}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </header>
@@ -5881,19 +5945,29 @@ export default function App() {
                   <p className={`mt-5 font-black text-lg ${currentDayData.score > 70 ? 'text-emerald-600' : currentDayData.score > 40 ? 'text-amber-600' : 'text-red-600'}`}>
                     {currentDayData.score > 70 ? 'Nado Seguro' : currentDayData.score > 40 ? 'Precaución: Mar Agitado' : 'No Recomendado Nadar'}
                   </p>
-                  {/* HITO 52.3: Píldora discreta de calibración del sector dominante -> abre Modal 7x5 bajo demanda */}
+                  {/* HITO 52.3: Píldora discreta de fiabilidad y reportes del sector dominante */}
                   {(() => {
                     const domCalib = getDominantSectorForDay(currentDayData.hourly, selectedBeach);
+                    if (domCalib.status === 'calibrated') {
+                      return (
+                        <span
+                          title="Previsión ajustada con reportes reales del club en orilla"
+                          className={`mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-bold ${domCalib.pillClass}`}
+                        >
+                          <span aria-hidden="true">{domCalib.dot}</span>
+                          <span>{domCalib.pillText}</span>
+                        </span>
+                      );
+                    }
                     return (
                       <button
                         type="button"
-                        onClick={() => setIsCalibrationMapOpen(true)}
-                        title="Ver el estado de calibración por playa y sector (7 playas × 5 sectores)"
+                        onClick={() => openSwimmerReportPrefilled(selectedBeach)}
+                        title="Envía un reporte real en orilla para ayudar a calibrar este sector"
                         className={`mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-bold transition-all cursor-pointer shadow-xs ${domCalib.pillClass}`}
                       >
                         <span aria-hidden="true">{domCalib.dot}</span>
                         <span>{domCalib.pillText}</span>
-                        <Info size={11} className="opacity-70 shrink-0" />
                       </button>
                     );
                   })()}
@@ -6493,27 +6567,6 @@ export default function App() {
                                         Dirección: {getWindDirection(Number(hour.swellDir))} ({Math.round(Number(hour.swellDir))}°)
                                       </span>
                                     )}
-                                    {(() => {
-                                      const hWSpd = hour.windS === '-' || hour.windS === undefined ? 6.5 : Number(hour.windS);
-                                      const hTAir = hour.airTemp === '-' || hour.airTemp === undefined ? 20 : Number(hour.airTemp);
-                                      const hWDir = hour.windDir === '-' ? null : hour.windDir;
-                                      const hSecId = getSectorKeyForHour(selectedBeach, hour.swellDir, hWDir, hWSpd, hTAir).replace(/_(suave|fuerte)$/, '');
-                                      const hCal = getSectorCalibrationMeta(selectedBeach, hSecId);
-                                      return (
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            setIsCalibrationMapOpen(true);
-                                          }}
-                                          title="Ver mapa de calibración 7×5"
-                                          className={`mt-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-bold transition-opacity hover:opacity-80 cursor-pointer ${hCal.badgeClass}`}
-                                        >
-                                          <span aria-hidden="true">{hCal.dot}</span>
-                                          <span>{hCal.shortSectorLabel}: {hCal.shortBadge}</span>
-                                        </button>
-                                      );
-                                    })()}
                                   </div>
                                 </div>
 
@@ -6610,23 +6663,90 @@ export default function App() {
                                 </div>
                               </div>
 
-                              {/* Tarjeta inferior para UV y Visibilidad (Ocupa todo el ancho: 2 cols en móvil y 4 cols en PC) */}
-                              {!isClimateDown && (
-                                <div className="bg-white p-2.5 rounded-xl border border-slate-100 shadow-sm flex items-center justify-between col-span-2 lg:col-span-4">
-                                  <div>
-                                    <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wide block">Índice UV</span>
-                                    <span className={`font-black text-sm ${hour.uv >= 6 ? 'text-amber-600' : 'text-slate-700'}`}>
-                                      {hour.uv === '-' || hour.uv === undefined || hour.uv === null ? '-' : Number(hour.uv).toFixed(1)}
-                                    </span>
+                              {/* Tarjeta inferior para UV, Fiabilidad/Reportes del Sector (Idea A - Hito 52.3) y Visibilidad */}
+                              {(() => {
+                                const hWSpd = hour.windS === '-' || hour.windS === undefined ? 6.5 : Number(hour.windS);
+                                const hTAir = hour.airTemp === '-' || hour.airTemp === undefined ? 20 : Number(hour.airTemp);
+                                const hWDir = hour.windDir === '-' ? null : hour.windDir;
+                                const hSecId = getSectorKeyForHour(selectedBeach, hour.swellDir, hWDir, hWSpd, hTAir).replace(/_(suave|fuerte)$/, '');
+                                const hCal = getSectorCalibrationMeta(selectedBeach, hSecId);
+                                const windCardinalShort = (hWDir !== null && hWDir !== undefined && !isNaN(Number(hWDir)))
+                                  ? String(getWindDirection(Number(hWDir))).replace(/[^A-Z]/gi, '').trim()
+                                  : '';
+                                const sectorWithWind = windCardinalShort
+                                  ? `Sector ${hCal.sectorLabel} (viento ${windCardinalShort})`
+                                  : `Sector ${hCal.sectorLabel}`;
+                                const hrNum = parseInt(String(hour.time || '').split(':')[0], 10);
+                                const nowHr = new Date().getHours();
+                                const canQuickReportHour = hCal.status !== 'calibrated' && (selectedDay === 0 || (selectedDay === 1 && !isNaN(hrNum) && hrNum <= nowHr));
+                                const targetDateIso = selectedDay === 0 ? getYesterdayIsoString() : getIsoDateString();
+
+                                return (
+                                  <div className="bg-white p-2.5 sm:px-3.5 rounded-xl border border-slate-100 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 col-span-2 lg:col-span-4">
+                                    <div className="flex items-center justify-between sm:contents">
+                                      {!isClimateDown && (
+                                        <div className="sm:order-1">
+                                          <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wide block">Índice UV</span>
+                                          <span className={`font-black text-sm ${hour.uv >= 6 ? 'text-amber-600' : 'text-slate-700'}`}>
+                                            {hour.uv === '-' || hour.uv === undefined || hour.uv === null ? '-' : Number(hour.uv).toFixed(1)}
+                                          </span>
+                                        </div>
+                                      )}
+                                      {!isClimateDown && (
+                                        <div className="text-right sm:order-3">
+                                          <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wide block">Visibilidad</span>
+                                          <span className={`text-xs ${hour.visColor || 'font-bold text-slate-700'}`}>
+                                            {hour.visText || 'Excelente'}
+                                          </span>
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    {/* Centro: Sello de fiabilidad basado en reportes del club + botón directo en horas sin calibrar */}
+                                    <div className="sm:order-2 flex flex-wrap items-center justify-start sm:justify-center gap-1.5 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                                      {hCal.status === 'calibrated' ? (
+                                        <span
+                                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-bold bg-emerald-50 text-emerald-700 border-emerald-200"
+                                          title="Ajuste de altura en orilla contrastado con reportes reales de nadadores"
+                                        >
+                                          <span aria-hidden="true">✓</span>
+                                          <span>
+                                            {hCal.nados > 0 ? `Ajustada con ${hCal.nados} reportes` : 'Ajustada por el club'} · {sectorWithWind}
+                                          </span>
+                                        </span>
+                                      ) : (
+                                        <>
+                                          <span
+                                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-bold ${hCal.badgeClass}`}
+                                            title="Este sector aún necesita reportes reales de nadadores para fijar el ajuste en orilla"
+                                          >
+                                            <span aria-hidden="true">{hCal.dot}</span>
+                                            <span>
+                                              {hCal.status === 'partial'
+                                                ? (hCal.nados > 0 ? `En ajuste (${hCal.nados}/3 rep.)` : 'En ajuste preliminar')
+                                                : 'Modelo teórico (0 rep.)'} · {sectorWithWind}
+                                            </span>
+                                          </span>
+                                          {canQuickReportHour && (
+                                            <button
+                                              type="button"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                openSwimmerReportPrefilled(selectedBeach, targetDateIso, hour.time);
+                                              }}
+                                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold transition-colors shadow-xs cursor-pointer"
+                                              title={`Enviar reporte real en orilla para las ${hour.time}`}
+                                            >
+                                              <Send size={10} />
+                                              <span>Reportar {hour.time}</span>
+                                            </button>
+                                          )}
+                                        </>
+                                      )}
+                                    </div>
                                   </div>
-                                  <div className="text-right">
-                                    <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wide block">Visibilidad</span>
-                                    <span className={`text-xs ${hour.visColor || 'font-bold text-slate-700'}`}>
-                                      {hour.visText || 'Excelente'}
-                                    </span>
-                                  </div>
-                                </div>
-                              )}
+                                );
+                              })()}
                             </div>
                           )}
                         </div>
@@ -8624,6 +8744,103 @@ export default function App() {
                   {/* PESTAÑA 2: PANEL PRIVADO DE CONTROL DIRECTO DE FACTORES DE ESCALA */}
                   {adminTab === 'factors' && (
                     <div className="text-left space-y-4">
+                      {/* HITO 52.3: Mapa Global de Calibración (7 Playas × 5 Sectores) para supervisión del Administrador */}
+                      {(() => {
+                        const progressPct = Math.round((calibrationMatrix7x5.totalCalibrated / calibrationMatrix7x5.totalCells) * 100);
+                        return (
+                          <div className="bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+                            <button
+                              type="button"
+                              onClick={() => setIsAdminCalibMapExpanded(prev => !prev)}
+                              className="w-full px-4 py-3 flex items-center justify-between gap-2 bg-slate-900 text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <ShieldCheck size={16} className="text-emerald-400 shrink-0" />
+                                <span className="text-xs font-black tracking-tight truncate">
+                                  Mapa Global de Calibración (7 Playas × 5 Sectores)
+                                </span>
+                                <span className="text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 rounded-full shrink-0">
+                                  {calibrationMatrix7x5.totalCalibrated}/{calibrationMatrix7x5.totalCells} ({progressPct}%)
+                                </span>
+                              </div>
+                              {isAdminCalibMapExpanded ? <ChevronUp size={16} className="text-slate-300 shrink-0" /> : <ChevronDown size={16} className="text-slate-300 shrink-0" />}
+                            </button>
+
+                            {isAdminCalibMapExpanded && (
+                              <div className="p-3.5 space-y-3">
+                                <div>
+                                  <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                                    <div
+                                      className="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full transition-all duration-500"
+                                      style={{ width: `${Math.max(4, progressPct)}%` }}
+                                    />
+                                  </div>
+                                  <div className="flex items-center justify-between mt-1 text-[10px] font-semibold text-slate-500">
+                                    <span>{calibrationMatrix7x5.totalCalibrated} calibrados · {calibrationMatrix7x5.totalPartial} en curso · {calibrationMatrix7x5.totalCells - calibrationMatrix7x5.totalCalibrated - calibrationMatrix7x5.totalPartial} teóricos</span>
+                                    <span className="text-slate-400">
+                                      {calibrationMatrix7x5.source === 'sheets' ? 'Sincronizado con ANALISIS_CUADRILATERO' : 'Estimación local'}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                                  <table className="w-full text-left border-collapse min-w-[480px]">
+                                    <thead>
+                                      <tr className="bg-slate-100/90 text-[9px] font-extrabold text-slate-500 uppercase tracking-wider border-b border-slate-200">
+                                        <th className="py-2 px-2.5">Playa</th>
+                                        {CALIBRATION_SECTORS_LIST.map(sec => (
+                                          <th key={sec.id} className="py-2 px-1.5 text-center">{sec.shortLabel}</th>
+                                        ))}
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100 text-[11px]">
+                                      {CALIBRATION_BEACHES_LIST.map(b => {
+                                        const isCurrent = b.key === selectedBeach;
+                                        return (
+                                          <tr key={b.key} className={isCurrent ? 'bg-blue-50/70' : 'hover:bg-slate-50/80'}>
+                                            <td className="py-2 px-2.5 font-bold text-slate-800 whitespace-nowrap">
+                                              <button
+                                                type="button"
+                                                onClick={() => handleSelectBeach(b.key)}
+                                                className="hover:text-blue-700 transition-colors cursor-pointer flex items-center gap-1"
+                                                title="Cambiar playa activa en la app"
+                                              >
+                                                <span className={isCurrent ? 'text-blue-700 font-black' : ''}>{b.label}</span>
+                                                {isCurrent && <span className="text-[8px] uppercase px-1 py-0.5 rounded bg-blue-100 text-blue-700 font-black">Activa</span>}
+                                              </button>
+                                            </td>
+                                            {CALIBRATION_SECTORS_LIST.map(sec => {
+                                              const cell = calibrationMatrix7x5.matrix?.[b.key]?.[sec.id] || { status: 'theoretical', nados: 0 };
+                                              return (
+                                                <td key={sec.id} className="py-1.5 px-1 text-center">
+                                                  {cell.status === 'calibrated' ? (
+                                                    <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                      ✓ {cell.nados > 0 ? `${cell.nados} n.` : 'OK'}
+                                                    </span>
+                                                  ) : cell.status === 'partial' ? (
+                                                    <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                                      {cell.nados > 0 ? `${cell.nados}/3` : 'Ajuste'}
+                                                    </span>
+                                                  ) : (
+                                                    <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-slate-50 text-slate-400 border border-slate-200/80">
+                                                      Teórico
+                                                    </span>
+                                                  )}
+                                                </td>
+                                              );
+                                            })}
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+
                       <div className="flex justify-between items-center mb-1">
                         <h4 className="text-xs font-black uppercase text-indigo-700 tracking-wider flex items-center gap-1.5">
                           <ShieldAlert size={14} className="text-indigo-600" />
@@ -8644,7 +8861,7 @@ export default function App() {
                       )}
                       
                       <div className="space-y-4">
-                        {Object.keys(BEACHES).map(bKey => {
+                        {CALIBRATION_BEACHES_LIST.map(b => b.key).map(bKey => {
                           const bName = BEACHES[bKey]?.name.split(',')[0] || bKey;
 
                           function scaleToMeters(val) {
@@ -11742,10 +11959,10 @@ export default function App() {
                       <option value="misericordia">La Misericordia</option>
                       <option value="malagueta">La Malagueta</option>
                       <option value="pedregalejo">Pedregalejo</option>
-                      <option value="los_alamos">Los Álamos</option>
-                      <option value="bajondillo">El Bajondillo</option>
-                      <option value="rincon_victoria">Rincón de la Victoria</option>
                       <option value="cala_del_moral">La Cala del Moral</option>
+                      <option value="rincon_victoria">Rincón de la Victoria</option>
+                      <option value="los_alamos">Los Álamos (Torremolinos)</option>
+                      <option value="bajondillo">El Bajondillo (Torremolinos)</option>
                     </select>
                   </div>
                    <div>
@@ -12319,202 +12536,6 @@ export default function App() {
           </div>
         </div>
       )}
-      {/* HITO 52.3: Modal Bajo Demanda — Mapa de Calibración de la Bahía (7 Playas × 5 Sectores) */}
-      {isCalibrationMapOpen && (() => {
-        const activeBeachShort = (BEACHES[selectedBeach]?.name || '').split(',')[0] || selectedBeach;
-        const activeDomCalib = currentDayData ? getDominantSectorForDay(currentDayData.hourly, selectedBeach) : null;
-        const progressPct = Math.round((calibrationMatrix7x5.totalCalibrated / calibrationMatrix7x5.totalCells) * 100);
-        return (
-          <div
-            className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
-            onClick={() => setIsCalibrationMapOpen(false)}
-          >
-            <div
-              className="bg-white w-full max-w-3xl max-h-[90vh] rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Cabecera del Modal */}
-              <div className="px-5 py-4 bg-gradient-to-r from-slate-900 via-sky-950 to-slate-900 text-white flex items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck size={18} className="text-emerald-400 shrink-0" />
-                    <h3 className="text-sm sm:text-base font-black tracking-tight">
-                      Mapa de Calibración de la Bahía (7 Playas × 5 Sectores)
-                    </h3>
-                  </div>
-                  <p className="text-[11px] text-sky-200/90 mt-1">
-                    Cada playa responde distinto según el ángulo del oleaje. Con 3+ reportes reales de nadadores en un sector, el ajuste queda calibrado por el club.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsCalibrationMapOpen(false)}
-                  className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors shrink-0"
-                  aria-label="Cerrar mapa de calibración"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              {/* Cuerpo scrollable */}
-              <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
-                {/* Progreso Global + Contexto Playa Activa */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5">
-                    <div className="flex items-center justify-between text-xs font-extrabold text-slate-700 mb-1.5">
-                      <span>Progreso global de la bahía</span>
-                      <span className="text-emerald-700">
-                        {calibrationMatrix7x5.totalCalibrated} / {calibrationMatrix7x5.totalCells} calibrados
-                      </span>
-                    </div>
-                    <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full transition-all duration-500"
-                        style={{ width: `${Math.max(4, progressPct)}%` }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between mt-1.5 text-[10px] font-semibold text-slate-500">
-                      <span>{progressPct}% completado · {calibrationMatrix7x5.totalPartial} en curso</span>
-                      <span className="text-slate-400">
-                        {calibrationMatrix7x5.source === 'sheets' ? 'Sincronizado con Sheets' : 'Estimación local'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {activeDomCalib && (
-                    <div className={`rounded-2xl p-3.5 border ${activeDomCalib.status === 'calibrated' ? 'bg-emerald-50/70 border-emerald-200' : activeDomCalib.status === 'partial' ? 'bg-amber-50/70 border-amber-200' : 'bg-indigo-50/50 border-indigo-200/80'}`}>
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                        Playa y sector activos hoy
-                      </div>
-                      <div className="text-xs sm:text-sm font-black text-slate-800 mt-0.5 flex items-center gap-1.5">
-                        <span>{activeDomCalib.dot}</span>
-                        <span>{activeBeachShort} · {activeDomCalib.sectorLabel}</span>
-                      </div>
-                      <p className="text-[11px] text-slate-600 mt-1 leading-snug">
-                        {activeDomCalib.status === 'calibrated'
-                          ? `Ajuste verificado con ${activeDomCalib.nados > 0 ? `${activeDomCalib.nados} reportes reales` : 'datos del club'} en orilla.`
-                          : activeDomCalib.status === 'partial'
-                            ? `En calibración (${activeDomCalib.nados}/3 reportes). Faltan pocos nados para fijar el ajuste definitivo.`
-                            : 'Usa el modelo físico teórico inicial. Tu reporte hoy ayuda directamente a calibrar este sector.'}
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                {/* Tabla Compacta 7x5 */}
-                <div className="overflow-x-auto rounded-2xl border border-slate-200 shadow-xs">
-                  <table className="w-full text-left border-collapse min-w-[540px]">
-                    <thead>
-                      <tr className="bg-slate-100/90 text-[10px] font-extrabold text-slate-500 uppercase tracking-wider border-b border-slate-200">
-                        <th className="py-2.5 px-3">Playa (pulsa para cambiar)</th>
-                        {CALIBRATION_SECTORS_LIST.map(sec => (
-                          <th key={sec.id} className="py-2.5 px-2 text-center">{sec.shortLabel}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-xs">
-                      {CALIBRATION_BEACHES_LIST.map(b => {
-                        const isCurrent = b.key === selectedBeach;
-                        return (
-                          <tr
-                            key={b.key}
-                            className={`transition-colors ${isCurrent ? 'bg-blue-50/60' : 'hover:bg-slate-50/80'}`}
-                          >
-                            <td className="py-2.5 px-3 font-bold text-slate-800 whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => handleSelectBeach(b.key)}
-                                className="flex items-center gap-1.5 text-left hover:text-blue-700 transition-colors cursor-pointer"
-                              >
-                                <span>{getBeachCalibrationDot(b.key)}</span>
-                                <span className={isCurrent ? 'text-blue-700 font-black' : ''}>{b.label}</span>
-                                {isCurrent && (
-                                  <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
-                                    Activa
-                                  </span>
-                                )}
-                              </button>
-                            </td>
-                            {CALIBRATION_SECTORS_LIST.map(sec => {
-                              const cell = calibrationMatrix7x5.matrix?.[b.key]?.[sec.id] || { status: 'theoretical', nados: 0 };
-                              const isDomCell = isCurrent && activeDomCalib && activeDomCalib.sectorId === sec.id;
-                              return (
-                                <td key={sec.id} className="py-2 px-1.5 text-center">
-                                  {cell.status === 'calibrated' ? (
-                                    <span
-                                      title={`${b.label} · ${sec.label}: Calibrado (${cell.nados} nados)`}
-                                      className={`inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 ${isDomCell ? 'ring-2 ring-blue-400' : ''}`}
-                                    >
-                                      <span>🟢</span>
-                                      <span>{cell.nados > 0 ? `${cell.nados} n.` : 'OK'}</span>
-                                    </span>
-                                  ) : cell.status === 'partial' ? (
-                                    <span
-                                      title={`${b.label} · ${sec.label}: En calibración (${cell.nados}/3 nados)`}
-                                      className={`inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 ${isDomCell ? 'ring-2 ring-blue-400' : ''}`}
-                                    >
-                                      <span>🟡</span>
-                                      <span>{cell.nados > 0 ? `${cell.nados}/3` : 'Ajuste'}</span>
-                                    </span>
-                                  ) : (
-                                    <span
-                                      title={`${b.label} · ${sec.label}: Modelo teórico (0 nados)`}
-                                      className={`inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-50 text-slate-400 border border-slate-200/80 ${isDomCell ? 'ring-2 ring-blue-400 text-slate-600' : ''}`}
-                                    >
-                                      <span>⚪</span>
-                                      <span>Teórico</span>
-                                    </span>
-                                  )}
-                                </td>
-                              );
-                            })}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Leyenda compacta */}
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-semibold text-slate-500 px-1">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span>🟢 Calibrado (≥3 reportes o verificado)</span>
-                    <span>🟡 En calibración (1-2 reportes o ajuste preliminar)</span>
-                    <span>⚪ Teórico (pendiente de reportes)</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Pie con CTA directo a reportar */}
-              <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2.5">
-                <span className="text-[11px] font-semibold text-slate-500 text-center sm:text-left">
-                  ¿Has nadado en <strong className="text-slate-700">{activeBeachShort}</strong> hoy? Tu reporte mejora la precisión para todo el club.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCalibrationMapOpen(false);
-                    setSwimmerPlaya(selectedBeach);
-                    const currentHour = new Date().getHours();
-                    setSwimmerHoraNado(`${currentHour.toString().padStart(2, '0')}:00`);
-                    setSwimmerRealOlas(null);
-                    setSwimmerRealResaca(1);
-                    setSwimmerRealCorriente(1);
-                    setSwimmerSensaciones('');
-                    setSwimmerReportStatus(null);
-                    setIsSwimmerModalOpen(true);
-                  }}
-                  className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm text-xs flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-                >
-                  <Send size={14} />
-                  <span>Reportar en {activeBeachShort}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
       {/* Footer con Contador de Visitas */}
       <footer className="w-full text-center py-6 mt-8 border-t border-slate-100 text-[10px] font-bold text-slate-400/70 tracking-wide uppercase flex flex-col sm:flex-row items-center justify-center gap-1.5 select-none">
         <span>© {new Date().getFullYear()} OpenWater Tracker Málaga</span>
