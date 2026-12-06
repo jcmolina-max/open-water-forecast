@@ -46,13 +46,13 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 51 - Previsión 5 Días y Clima Ampliado)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 52.1 - Barra Dual Previsión vs. Lectura Real y Aire In Situ 4505)
 const APP_BUILD_INFO = {
-  version: "v9.4.51",
-  hito: "HITO_51",
-  nombreHito: "Previsión 5 Días y Clima Ampliado (Cielo, Temp, Lluvia y Confort)",
+  version: "v9.4.52-1",
+  hito: "HITO_52_1",
+  nombreHito: "Barra Dual Previsión vs. Lectura Real y Aire In Situ (Dique 4505)",
   rama: "MEJORAS",
-  fechaBuild: "2026-11-30"
+  fechaBuild: "2026-12-06"
 };
 
 const APPS_SCRIPT_WEBHOOK = "https://script.google.com/macros/s/AKfycbxj05C1DArK4ZQyQ16NNXlLnCWVbPdpLMz4TUOXhyA-6IEpALmofqfRzQ3fR7oJBsgd/exec";
@@ -2333,6 +2333,8 @@ export default function App() {
   const [showPuertosIframe, setShowPuertosIframe] = useState(false);
   const [isPushModalOpen, setIsPushModalOpen] = useState(false);
   const [portusRealData, setPortusRealData] = useState(null);
+  // Hito 52.1: Telemetría directa en vivo desde Vercel Edge Proxy (/api/puertos-proxy?mode=latest) con AirTemp 4505
+  const [livePuertosData, setLivePuertosData] = useState(null);
 
   // REGISTRO DE SERVICE WORKER PARA NOTIFICACIONES WEB PUSH (Hito 44)
   useEffect(() => {
@@ -2661,53 +2663,99 @@ export default function App() {
   const adminForecast = useMemo(() => getForecastForSlot(adminPlaya, adminFechaNado, adminHoraNado, beachData, comparisonForecast, selectedBeach, cloudConfigSectores), [adminPlaya, adminFechaNado, adminHoraNado, beachData, comparisonForecast, selectedBeach, cloudConfigSectores]);
 
   // Telemetría activa resuelta de Boya y Estación Meteorológica (Fail-safe contra lecturas parciales / lags de publicación)
+  // Hito 52.1: Prioridad 1 = Proxy Edge en vivo (/api/puertos-proxy?mode=latest con AirTemp 4505); Fallback = Sheets (portusRealData / historial)
   const activeBuoyReading = useMemo(() => {
-    // 1. Prioridad: portusRealData si tiene altura válida y no es parcial
-    if (portusRealData && portusRealData.altura !== null && portusRealData.altura !== undefined && portusRealData.altura !== '' && !String(portusRealData.altura).toLowerCase().includes('parcial')) {
-      return {
-        altura: Number(String(portusRealData.altura).replace(',', '.')),
-        periodo: portusRealData.periodoPico || portusRealData.periodoMedio || null,
-        dirOleaje: portusRealData.dirOleaje !== null && portusRealData.dirOleaje !== undefined && portusRealData.dirOleaje !== '' ? Number(portusRealData.dirOleaje) : null,
-        tempAgua: portusRealData.tempAgua !== null && portusRealData.tempAgua !== undefined && portusRealData.tempAgua !== '' ? Number(String(portusRealData.tempAgua).replace(',', '.')) : null,
-        vientoNudos: portusRealData.vientoNudos !== null && portusRealData.vientoNudos !== undefined && portusRealData.vientoNudos !== '' ? Number(portusRealData.vientoNudos) : null,
-        vientoMs: portusRealData.vientoMs !== null && portusRealData.vientoMs !== undefined && portusRealData.vientoMs !== '' ? Number(portusRealData.vientoMs) : null,
-        dirViento: portusRealData.dirViento,
-        horaStr: portusRealData.hora || portusRealData.fechaHora || '',
-        fuente: '📡 Boya 1514 + Dique 4505 (En vivo)'
-      };
-    }
-    // 2. Si portusRealData fue parcial o sin altura, buscar en boyaRealHourlyHistory el registro con oleaje válido más reciente
+    const parseNumSafe = (v) => {
+      if (v === null || v === undefined || v === '' || String(v).toLowerCase().includes('parcial')) return null;
+      const n = Number(String(v).replace(',', '.'));
+      return Number.isFinite(n) ? n : null;
+    };
+
+    const liveBoya = livePuertosData?.boya || null;
+    const liveMeteo = livePuertosData?.meteo || null;
+
+    // Buscar respaldo más reciente con oleaje válido en boyaRealHourlyHistory
+    let histValid = null;
     if (boyaRealHourlyHistory && boyaRealHourlyHistory.length > 0) {
       for (let i = boyaRealHourlyHistory.length - 1; i >= 0; i--) {
         const item = boyaRealHourlyHistory[i];
-        if (item && item.altura !== null && item.altura !== undefined && item.altura !== '' && !isNaN(Number(String(item.altura).replace(',', '.')))) {
-          return {
-            altura: Number(String(item.altura).replace(',', '.')),
-            periodo: item.periodoPico || item.periodoMedio || null,
-            dirOleaje: item.dirOleaje !== null && item.dirOleaje !== undefined && item.dirOleaje !== '' ? Number(item.dirOleaje) : null,
-            tempAgua: item.tempAgua !== null && item.tempAgua !== undefined && item.tempAgua !== '' ? Number(String(item.tempAgua).replace(',', '.')) : null,
-            vientoNudos: portusRealData?.vientoNudos || item.vientoNudos || null,
-            vientoMs: portusRealData?.vientoMs || item.vientoMs || null,
-            dirViento: portusRealData?.dirViento || item.dirViento || null,
-            horaStr: item.hora || item.fechaHora || '',
-            fuente: '📡 Boya 1514 + Dique 4505'
-          };
+        if (item && parseNumSafe(item.altura) !== null) {
+          histValid = item;
+          break;
         }
       }
     }
-    // 3. Fallback a calibraciones manuales previas sólo si no existe telemetría real
+
+    const altura = parseNumSafe(liveBoya?.altura)
+      ?? parseNumSafe(portusRealData?.altura)
+      ?? parseNumSafe(histValid?.altura)
+      ?? parseNumSafe(latestBuoyHeight);
+
+    const periodo = parseNumSafe(liveBoya?.periodoPico)
+      ?? parseNumSafe(liveBoya?.periodoMedio)
+      ?? parseNumSafe(portusRealData?.periodoPico)
+      ?? parseNumSafe(portusRealData?.periodoMedio)
+      ?? parseNumSafe(histValid?.periodoPico)
+      ?? parseNumSafe(histValid?.periodoMedio)
+      ?? parseNumSafe(latestBuoyPeriod);
+
+    const dirOleaje = parseNumSafe(liveBoya?.dirOleaje)
+      ?? parseNumSafe(portusRealData?.dirOleaje)
+      ?? parseNumSafe(histValid?.dirOleaje)
+      ?? parseNumSafe(latestBuoyDir);
+
+    const tempAgua = parseNumSafe(liveBoya?.tempAgua)
+      ?? parseNumSafe(portusRealData?.tempAgua)
+      ?? parseNumSafe(histValid?.tempAgua)
+      ?? parseNumSafe(latestBuoyTemp);
+
+    const vientoNudos = parseNumSafe(liveMeteo?.vientoNudos)
+      ?? parseNumSafe(portusRealData?.vientoNudos)
+      ?? parseNumSafe(histValid?.vientoNudos)
+      ?? (latestBuoyWindSpeed ? parseNumSafe(String(latestBuoyWindSpeed).replace(/[^0-9.,]/g, '')) : null);
+
+    const vientoMs = parseNumSafe(liveMeteo?.vientoMs)
+      ?? parseNumSafe(portusRealData?.vientoMs)
+      ?? parseNumSafe(histValid?.vientoMs)
+      ?? (vientoNudos !== null ? Number((vientoNudos / 1.94384).toFixed(1)) : null);
+
+    const dirViento = parseNumSafe(liveMeteo?.dirViento)
+      ?? parseNumSafe(portusRealData?.dirViento)
+      ?? parseNumSafe(histValid?.dirViento)
+      ?? parseNumSafe(latestBuoyWindDir);
+
+    const tempAire = parseNumSafe(liveMeteo?.tempAire)
+      ?? parseNumSafe(portusRealData?.tempAire)
+      ?? null;
+
+    const horaMeteo = liveMeteo?.horaStr || '';
+    const horaBoya = liveBoya?.horaStr || '';
+    const horaStr = horaMeteo || horaBoya || portusRealData?.hora || portusRealData?.fechaHora || histValid?.hora || histValid?.fechaHora || (latestBuoyDate ? formatFriendlyDate(latestBuoyDate) : '');
+
+    const hasLiveProxy = Boolean(liveBoya || liveMeteo);
+    const hasOfficial = hasLiveProxy || Boolean(portusRealData?.altura || histValid?.altura);
+
     return {
-      altura: latestBuoyHeight ? Number(String(latestBuoyHeight).replace(',', '.')) : null,
-      periodo: latestBuoyPeriod ? Number(latestBuoyPeriod) : null,
-      dirOleaje: latestBuoyDir !== null && latestBuoyDir !== undefined ? Number(latestBuoyDir) : null,
-      tempAgua: latestBuoyTemp ? Number(String(latestBuoyTemp).replace(',', '.')) : null,
-      vientoNudos: latestBuoyWindSpeed ? Number(String(latestBuoyWindSpeed).replace(/[^0-9.]/g, '')) : null,
-      vientoMs: null,
-      dirViento: latestBuoyWindDir,
-      horaStr: latestBuoyDate ? formatFriendlyDate(latestBuoyDate) : '',
-      fuente: latestBuoySource || 'Calibración previa'
+      altura,
+      periodo,
+      dirOleaje,
+      tempAgua,
+      tempAire,
+      vientoNudos,
+      vientoMs,
+      dirViento,
+      horaStr,
+      horaBoya,
+      horaMeteo,
+      isLiveProxy: hasLiveProxy,
+      hasOfficial,
+      fuente: hasLiveProxy
+        ? '📡 Boya 1514 + Dique 4505 (En vivo)'
+        : hasOfficial
+          ? '📡 Boya 1514 + Dique 4505'
+          : (latestBuoySource || 'Calibración previa')
     };
-  }, [portusRealData, boyaRealHourlyHistory, latestBuoyHeight, latestBuoyPeriod, latestBuoyDir, latestBuoyTemp, latestBuoyWindSpeed, latestBuoyWindDir, latestBuoyDate, latestBuoySource]);
+  }, [livePuertosData, portusRealData, boyaRealHourlyHistory, latestBuoyHeight, latestBuoyPeriod, latestBuoyDir, latestBuoyTemp, latestBuoyWindSpeed, latestBuoyWindDir, latestBuoyDate, latestBuoySource]);
 
   // Helper para interpretar marcas de tiempo de logs en diversos formatos, priorizando la fecha y hora REAL de la sesión
   function parseLogTimestamp(log) {
@@ -4347,6 +4395,35 @@ export default function App() {
     fetchCalibrationHistory();
   }, [dataRefreshKey]);
 
+  // Hito 52.1: Carga ligera en vivo de Boya 1514 + Estación Meteo Dique 4505 (incluye AirTemp real minuto a minuto)
+  useEffect(() => {
+    let isMounted = true;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+
+    const fetchLivePuertos = async () => {
+      try {
+        const resp = await fetch('/api/puertos-proxy?mode=latest', { signal: controller.signal });
+        if (!resp.ok) return;
+        const json = await resp.json();
+        if (isMounted && json && json.success && json.latest) {
+          setLivePuertosData(json.latest);
+        }
+      } catch (e) {
+        // Fallback silencioso a datos de Google Sheets (portusRealData) si el proxy no está disponible
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    };
+
+    fetchLivePuertos();
+    return () => {
+      isMounted = false;
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [dataRefreshKey]);
+
   useEffect(() => {
     const registerVisit = async () => {
       try {
@@ -5140,21 +5217,80 @@ export default function App() {
           </div>
         </header>
 
-        {/* BARRA DE ESTADO ACTUAL (AHORA MISMO) */}
-        {!isLoading && currentNowData && (
-          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-3 flex flex-wrap items-center justify-center md:justify-start gap-4 md:gap-8 text-sm animate-in fade-in zoom-in duration-300">
-            <span className="font-bold text-slate-500 uppercase tracking-wide text-xs">🔴 En este instante:</span>
-            <div className="flex items-center gap-1.5 font-bold text-slate-700">
-              <Waves size={16} className="text-blue-500"/> Olas {currentNowData.wave}m
+        {/* BARRA DUAL DE ESTADO ACTUAL: PREVISIÓN AHORA VS. LECTURA REAL IN SITU (HITO 52.1) */}
+        {!isLoading && currentNowData && (() => {
+          const shortBeachName = (BEACHES[selectedBeach]?.name || '').split(',')[0];
+          const realTimeLabel = (() => {
+            const rawH = activeBuoyReading?.horaStr || '';
+            if (!rawH) return '';
+            if (rawH.includes('T')) return `${rawH.split('T')[1].substring(0, 5)}h`;
+            if (rawH.includes(':')) return `${rawH.substring(0, 5)}h`;
+            return rawH;
+          })();
+          const hasAnyRealSensor = activeBuoyReading && (
+            activeBuoyReading.altura !== null ||
+            activeBuoyReading.vientoNudos !== null ||
+            activeBuoyReading.tempAire !== null ||
+            activeBuoyReading.tempAgua !== null
+          );
+
+          return (
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden animate-in fade-in zoom-in duration-300">
+              {/* Fila 1: Previsión para la hora actual en la playa seleccionada */}
+              <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-center md:justify-start gap-x-5 gap-y-1.5 text-sm">
+                <span className="inline-flex items-center gap-1.5 font-extrabold text-indigo-700 bg-indigo-50 border border-indigo-200/70 px-2 py-0.5 rounded-lg uppercase tracking-wide text-[11px] shrink-0">
+                  🔮 Previsión ahora · {shortBeachName}
+                </span>
+                <div className="flex items-center gap-1.5 font-bold text-slate-700">
+                  <Waves size={15} className="text-blue-500"/> Orilla {currentNowData.wave}m
+                </div>
+                <div className="flex items-center gap-1.5 font-bold text-slate-700">
+                  <Wind size={15} className="text-slate-400"/> Viento {currentNowData.wind} kts <span className="text-xs text-slate-400 font-medium">({currentNowData.dirStr})</span>
+                </div>
+                <div className="flex items-center gap-1.5 font-bold text-slate-700">
+                  <Thermometer size={15} className="text-orange-500"/> Aire {currentNowData.temp}ºC
+                </div>
+              </div>
+
+              {/* Fila 2: Lectura Real In Situ de Puertos del Estado (Boya 1514 + Dique Levante 4505) */}
+              <div className="px-3.5 py-2.5 bg-emerald-50/45 border-t border-slate-100 flex flex-wrap items-center justify-center md:justify-start gap-x-5 gap-y-1.5 text-sm">
+                <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-800 bg-emerald-100/90 border border-emerald-300/70 px-2 py-0.5 rounded-lg uppercase tracking-wide text-[11px] shrink-0">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                  Lectura real · Puerto{realTimeLabel ? ` (${realTimeLabel})` : ''}
+                </span>
+                {hasAnyRealSensor ? (
+                  <>
+                    {activeBuoyReading.altura !== null && (
+                      <div className="flex items-center gap-1.5 font-bold text-slate-800" title="Altura significativa (Hm0) medida en mar abierto por la Boya 1514">
+                        <Anchor size={14} className="text-cyan-600"/> Boya {activeBuoyReading.altura.toFixed(2)}m
+                      </div>
+                    )}
+                    {activeBuoyReading.vientoNudos !== null && (
+                      <div className="flex items-center gap-1.5 font-bold text-slate-800" title="Viento real en Estación Meteo Dique Levante Sur (4505)">
+                        <Wind size={15} className="text-cyan-600"/> Viento {activeBuoyReading.vientoNudos} kts
+                        {activeBuoyReading.dirViento !== null && activeBuoyReading.dirViento !== undefined && (
+                          <span className="text-xs text-slate-500 font-medium">({getWindDirection(Number(activeBuoyReading.dirViento))})</span>
+                        )}
+                      </div>
+                    )}
+                    {activeBuoyReading.tempAire !== null && (
+                      <div className="flex items-center gap-1.5 font-bold text-slate-800" title="Temperatura del aire medida in situ en Dique Levante Sur (4505)">
+                        <Thermometer size={15} className="text-amber-600"/> Aire {activeBuoyReading.tempAire.toFixed(1)}ºC
+                      </div>
+                    )}
+                    {activeBuoyReading.tempAgua !== null && (
+                      <div className="flex items-center gap-1.5 font-bold text-slate-800" title="Temperatura superficial del agua medida por la Boya 1514">
+                        <Droplets size={15} className="text-blue-600"/> Agua {activeBuoyReading.tempAgua.toFixed(1)}ºC
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-xs text-slate-500 font-medium">Sincronizando sensores reales de Puertos del Estado...</span>
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-1.5 font-bold text-slate-700">
-              <Wind size={16} className="text-slate-400"/> Viento {currentNowData.wind} kts <span className="text-xs text-slate-400 font-medium">({currentNowData.dirStr})</span>
-            </div>
-            <div className="flex items-center gap-1.5 font-bold text-slate-700">
-              <Thermometer size={16} className="text-orange-500"/> Aire {currentNowData.temp}ºC
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* ALERTA DE TORMENTA GENERAL */}
         {!isLoading && !errorDetails && currentDayData?.hasStormRisk && (
@@ -5481,27 +5617,34 @@ export default function App() {
                         </strong>
                       </div>
 
-                      {/* Viento en Dique de Levante Sur */}
-                      <div className="col-span-2 bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/70 flex items-center justify-between">
+                      {/* Viento y Temp. Aire Real en Dique de Levante Sur (Meteo 4505 - Hito 52.1) */}
+                      <div className="col-span-2 bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/70 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                           <div className="p-1.5 rounded-lg bg-slate-900 border border-cyan-800/60 shrink-0">
                             <Wind size={14} className="text-cyan-400" />
                           </div>
                           <div className="truncate">
-                            <span className="text-[8.5px] font-bold text-slate-400 uppercase block">Viento Dique Levante</span>
+                            <span className="text-[8.5px] font-bold text-slate-400 uppercase block">Viento y Aire · Dique Levante</span>
                             <strong className="text-xs font-black text-cyan-300 block truncate">
                               {activeBuoyReading && activeBuoyReading.vientoNudos !== null
                                 ? `${activeBuoyReading.vientoNudos} kts (${activeBuoyReading.vientoMs ? activeBuoyReading.vientoMs : Math.round(activeBuoyReading.vientoNudos / 1.944 * 10)/10} m/s)`
                                 : '—'}
-                              {activeBuoyReading && activeBuoyReading.dirViento
+                              {activeBuoyReading && activeBuoyReading.dirViento !== null && activeBuoyReading.dirViento !== undefined
                                 ? ` · ${getWindDirection(Number(activeBuoyReading.dirViento))} (${Math.round(Number(activeBuoyReading.dirViento))}°)`
                                 : ''}
                             </strong>
                           </div>
                         </div>
-                        <span className="text-[8.5px] font-bold text-cyan-200 bg-cyan-950/80 px-2 py-0.5 rounded-md border border-cyan-800/60 shrink-0">
-                          Meteo 4505
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {activeBuoyReading && activeBuoyReading.tempAire !== null && (
+                            <span className="text-xs font-black text-amber-300 bg-amber-950/70 px-2 py-0.5 rounded-md border border-amber-700/60" title="Temperatura real del aire in situ (Estación 4505)">
+                              🌡️ {activeBuoyReading.tempAire.toFixed(1)}°C
+                            </span>
+                          )}
+                          <span className="text-[8.5px] font-bold text-cyan-200 bg-cyan-950/80 px-2 py-0.5 rounded-md border border-cyan-800/60">
+                            Meteo 4505
+                          </span>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -5545,15 +5688,15 @@ export default function App() {
                     <div className="bg-indigo-50/50 border border-indigo-100/70 rounded-xl p-2 text-left">
                       <span className="block text-[8px] font-bold text-indigo-600 uppercase tracking-wider truncate">⚓ Agua (Boya Real)</span>
                       <span className="text-sm sm:text-base font-black text-indigo-800 block mt-0.5">
-                        {portusRealData && portusRealData.tempAgua !== null && portusRealData.tempAgua !== undefined && portusRealData.tempAgua !== ''
-                          ? `${portusRealData.tempAgua}ºC`
+                        {activeBuoyReading && activeBuoyReading.tempAgua !== null
+                          ? `${activeBuoyReading.tempAgua.toFixed(1)}ºC`
                           : (latestBuoyTemp ? `${latestBuoyTemp}ºC` : '— ºC')}
                       </span>
                       <span className="block text-[7.5px] text-indigo-500/80 font-semibold truncate mt-0.5">
                         {(() => {
-                          if (portusRealData && (portusRealData.hora || portusRealData.fechaHora)) {
-                            const h = String(portusRealData.hora || portusRealData.fechaHora);
-                            const timePart = h.includes('T') ? h.split('T')[1].substring(0, 5) : (h.includes(':') ? h.substring(0, 5) : h);
+                          const rawH = activeBuoyReading?.horaBoya || activeBuoyReading?.horaStr || '';
+                          if (rawH) {
+                            const timePart = rawH.includes('T') ? rawH.split('T')[1].substring(0, 5) : (rawH.includes(':') ? rawH.substring(0, 5) : rawH);
                             return `Hoy, ${timePart}h`;
                           }
                           return latestBuoyDate ? `${formatFriendlyDate(latestBuoyDate).split(',')[0]}` : 'Sin datos';
@@ -5561,13 +5704,17 @@ export default function App() {
                       </span>
                     </div>
 
-                    {/* Aire Ambiente */}
+                    {/* Aire Ambiente (Previsión + Real Dique 4505) */}
                     <div className="bg-orange-50/50 border border-orange-100/70 rounded-xl p-2 text-left">
                       <span className="block text-[8px] font-bold text-orange-500 uppercase tracking-wider truncate">☀️ Aire ({currentDayData.dayLabel.split(' ')[0]})</span>
                       <span className={`text-sm sm:text-base font-black block mt-0.5 ${isClimateDown ? 'text-slate-400' : 'text-orange-700'}`}>
                         {currentDayData.temps.air === "-" ? "- ºC" : `${currentDayData.temps.air}ºC`}
                       </span>
-                      <span className="block text-[7.5px] text-orange-400 font-semibold truncate mt-0.5">Predicción</span>
+                      <span className="block text-[7.5px] text-orange-500/90 font-semibold truncate mt-0.5">
+                        {activeBuoyReading && activeBuoyReading.tempAire !== null
+                          ? `Real 4505: ${activeBuoyReading.tempAire.toFixed(1)}ºC`
+                          : 'Predicción'}
+                      </span>
                     </div>
                   </div>
                 </div>
