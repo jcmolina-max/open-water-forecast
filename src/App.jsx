@@ -46,11 +46,11 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 52.1 - Barra Dual Previsión vs. Lectura Real y Aire In Situ 4505)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 52.2 - Motor Físico de Deriva Corregido y Nivel de Confianza)
 const APP_BUILD_INFO = {
-  version: "v9.4.52-1",
-  hito: "HITO_52_1",
-  nombreHito: "Barra Dual Previsión vs. Lectura Real y Aire In Situ (Dique 4505)",
+  version: "v9.4.52-2",
+  hito: "HITO_52_2",
+  nombreHito: "Barra Dual Real 4505 + Motor Físico de Deriva y Confianza",
   rama: "MEJORAS",
   fechaBuild: "2026-12-06"
 };
@@ -129,47 +129,108 @@ const logAtmosphericAnomaly = async (data) => {
 };
 
 /**
- * HITO 41: Cálculo de Deriva Litoral Oblicua y Vector de Arrastre Superficial (Longshore Drift)
+ * HITO 41 / HITO 52.2: Cálculo Vectorial de Deriva Litoral Oblicua + Nivel de Confianza
+ * - Corrige convención oceanográfica (going-to) y unidades (km/h -> kt) de ocean_current_velocity/direction
+ * - Calibra constante de arrastre de oleaje con periodo Tp y elimina inversión de signo pasado los 90°
+ * - Calcula Nivel de Confianza (Alta / Media / Baja) según coherencia vectorial y ángulo crítico (±15°)
  */
-const calculateLongshoreDrift = (swellH, swellDir, windSpeedKts, windDir, oceanCurrVel, oceanCurrDir, beachFacing = 115) => {
+const calculateLongshoreDrift = (swellH, swellDir, windSpeedKts, windDir, oceanCurrVel, oceanCurrDir, beachFacing = 115, swellPeriod = 5) => {
   const g = 9.81;
   const Hs = Math.max(0, parseFloat(swellH) || 0);
+  const Tp = Math.max(2, parseFloat(swellPeriod) || 5);
   const facing = parseFloat(beachFacing) || 115;
-  const sDir = parseFloat(swellDir) !== undefined && !isNaN(parseFloat(swellDir)) ? parseFloat(swellDir) : facing;
-  const wSpdKts = parseFloat(windSpeedKts) || 0;
-  const wDir = parseFloat(windDir) !== undefined && !isNaN(parseFloat(windDir)) ? parseFloat(windDir) : facing;
+  const sDir = swellDir !== undefined && swellDir !== null && !isNaN(parseFloat(swellDir)) ? parseFloat(swellDir) : facing;
+  const wSpdKts = Math.max(0, parseFloat(windSpeedKts) || 0);
+  const wDir = windDir !== undefined && windDir !== null && !isNaN(parseFloat(windDir)) ? parseFloat(windDir) : facing;
 
-  // 1. Componente por Ola Oblicua (Solo si la ola procede del mar: 25° a 295°)
-  let vOlaKts = 0;
-  let vOlaMs = 0;
-  const isOnshoreWave = (sDir >= 25 && sDir <= 295);
-  if (isOnshoreWave) {
-    const deltaRadWave = ((sDir - facing) * Math.PI) / 180;
-    vOlaMs = 1.2 * Math.sqrt(g * Hs) * Math.sin(deltaRadWave) * Math.cos(deltaRadWave);
-    vOlaKts = Math.abs(vOlaMs * 1.94384);
+  const normAngleDeg = (deg) => (((deg % 360) + 540) % 360) - 180;
+
+  // 1. Componente por Ola Oblicua (swellDir = DE DÓNDE VIENE)
+  // Positivo = empuje a Levante (El Rincón, facing - 90°); Negativo = empuje a Poniente (Fuengirola, facing + 90°)
+  const deltaWaveDeg = normAngleDeg(sDir - facing);
+  const absDeltaWaveDeg = Math.abs(deltaWaveDeg);
+  let signedOlaKts = 0;
+
+  if (Hs > 0.01 && absDeltaWaveDeg < 115) {
+    const deltaRadWave = (deltaWaveDeg * Math.PI) / 180;
+    const microWaveRamp = Math.min(1, Hs / 0.12);
+    const periodFactor = Math.max(0.7, Math.min(1.4, Tp / 5.0));
+
+    let angularFactor = 0;
+    if (absDeltaWaveDeg <= 90) {
+      // Ley sen(delta)*cos(delta) física en zona de rompiente/orilla (sin inversión de signo)
+      angularFactor = Math.sin(deltaRadWave) * Math.cos(deltaRadWave);
+    } else {
+      // Oleaje muy oblicuo refractado (90° a 115°): conserva el sentido de sin(delta) pero atenuado suavemente
+      const decay = (115 - absDeltaWaveDeg) / 25;
+      angularFactor = Math.sign(Math.sin(deltaRadWave)) * 0.22 * decay;
+    }
+
+    const vOlaMs = 0.18 * Math.sqrt(g * Hs) * microWaveRamp * periodFactor * angularFactor;
+    signedOlaKts = vOlaMs * 1.94384;
   }
+  const vOlaKts = Math.abs(signedOlaKts);
 
-  // 2. Componente por Arrastre Superficial de Viento (Solo si sopla de mar a tierra: 25° a 295°)
-  let vWindKtsComponent = 0;
-  const isOnshoreWind = (wDir >= 25 && wDir <= 295);
-  if (isOnshoreWind) {
-    const deltaRadWind = ((wDir - facing) * Math.PI) / 180;
-    vWindKtsComponent = wSpdKts * 0.025 * Math.sin(deltaRadWind);
-  }
+  // 2. Componente por Arrastre Superficial de Viento (windDir = DE DÓNDE VIENE)
+  // Proyección del vector de flujo (windDir + 180°) sobre eje Levante (facing - 90°) = sin(windDir - facing)
+  const deltaWindDeg = normAngleDeg(wDir - facing);
+  const deltaRadWind = (deltaWindDeg * Math.PI) / 180;
+  const isWindOffshore = Math.abs(deltaWindDeg) > 95;
+  const windDragCoef = isWindOffshore ? 0.012 : 0.025;
+  const vWindKtsComponent = wSpdKts * windDragCoef * Math.sin(deltaRadWind);
 
-  // 3. Componente por Corriente Marina Satelital (si existe)
+  // 3. Componente por Corriente Marina Satelital (Open-Meteo: km/h y convención GOING-TO = HACIA DÓNDE VA)
+  // Proyección de dirección going-to (cDir) sobre eje Levante (facing - 90°) = cos(cDir - facing + 90°) = -sin(cDir - facing)
   let vCurrKtsComponent = 0;
   if (oceanCurrVel !== undefined && oceanCurrVel !== null && !isNaN(parseFloat(oceanCurrVel))) {
-    const currVelKts = parseFloat(oceanCurrVel) * 1.94384;
-    const cDir = parseFloat(oceanCurrDir) || facing;
-    const deltaRadCurr = ((cDir - facing) * Math.PI) / 180;
-    vCurrKtsComponent = currVelKts * Math.sin(deltaRadCurr);
+    const currVelKts = Math.max(0, parseFloat(oceanCurrVel)) / 1.852;
+    const cDir = oceanCurrDir !== undefined && oceanCurrDir !== null && !isNaN(parseFloat(oceanCurrDir)) ? parseFloat(oceanCurrDir) : facing;
+    const deltaRadCurr = (normAngleDeg(cDir - facing) * Math.PI) / 180;
+    vCurrKtsComponent = -currVelKts * Math.sin(deltaRadCurr);
   }
 
-  // Vector resultante lateral (positivo = empuje a Levante/Este, negativo = empuje a Poniente/Oeste)
-  const signedOlaKts = vOlaMs >= 0 ? vOlaKts : -vOlaKts;
+  // Vector resultante lateral (positivo = empuje a Levante/El Rincón, negativo = empuje a Poniente/Fuengirola)
   const netLateralKts = signedOlaKts + vWindKtsComponent + vCurrKtsComponent;
   const absTotalKts = Math.abs(netLateralKts);
+  const sumAbsKts = Math.abs(signedOlaKts) + Math.abs(vWindKtsComponent) + Math.abs(vCurrKtsComponent);
+
+  // 4. Nivel de Confianza de la Deriva (coherencia vectorial + ángulo crítico perpendicular ±15°)
+  const coherence = sumAbsKts > 0.03 ? absTotalKts / sumAbsKts : 1;
+  const isCriticalAngle = Hs >= 0.15 && absDeltaWaveDeg <= 15;
+  const waveShare = sumAbsKts > 0.03 ? Math.abs(signedOlaKts) / sumAbsKts : 0;
+
+  let confidence = "Alta";
+  let confidenceIcon = "🟢";
+  let confidenceBadge = "bg-emerald-50 text-emerald-700 border-emerald-200";
+  let confidenceReason = "Ola, viento y corriente alineados";
+
+  if (absTotalKts < 0.08) {
+    if (sumAbsKts >= 0.25) {
+      confidence = "Baja";
+      confidenceIcon = "⚪";
+      confidenceBadge = "bg-slate-100 text-slate-600 border-slate-300";
+      confidenceReason = "Vectores opuestos · Deriva variable";
+    } else {
+      confidence = "Alta";
+      confidenceIcon = "🟢";
+      confidenceBadge = "bg-emerald-50 text-emerald-700 border-emerald-200";
+      confidenceReason = "Mar en calma · Sin arrastre apreciable";
+    }
+  } else if (coherence < 0.55 || (isCriticalAngle && waveShare >= 0.4)) {
+    confidence = "Baja";
+    confidenceIcon = "⚪";
+    confidenceBadge = "bg-slate-100 text-slate-600 border-slate-300";
+    confidenceReason = coherence < 0.55
+      ? "Factores en contra · Confirmar en el agua"
+      : "Ola casi frontal (±15°) · Deriva variable";
+  } else if (coherence < 0.85 || isCriticalAngle) {
+    confidence = "Media";
+    confidenceIcon = "🟡";
+    confidenceBadge = "bg-amber-50 text-amber-700 border-amber-200";
+    confidenceReason = isCriticalAngle
+      ? "Ángulo frontal · Pequeños giros alteran el sentido"
+      : "Discrepancia parcial entre ola, viento y corriente";
+  }
 
   let directionText = "Sin deriva definida";
   let arrowIcon = "↔️";
@@ -180,33 +241,39 @@ const calculateLongshoreDrift = (swellH, swellDir, windSpeedKts, windDir, oceanC
     directionText = "Poniente (Fuengirola)";
     arrowIcon = "⬅️";
   } else {
-    directionText = "Nula / Despreciable";
-    arrowIcon = "🟢";
+    directionText = sumAbsKts >= 0.25 ? "Variable / Contraria" : "Nula / Despreciable";
+    arrowIcon = sumAbsKts >= 0.25 ? "↔️" : "🟢";
   }
 
   let nivel = "Nula";
   let badgeClass = "bg-emerald-950/80 text-emerald-300 border-emerald-500/40";
-  let statusColor = "text-emerald-400";
+  let statusColor = "text-emerald-600";
 
-  if (absTotalKts >= 0.8) {
+  if (absTotalKts >= 0.75) {
     nivel = "Fuerte";
     badgeClass = "bg-red-950/80 text-red-300 border-red-500/40";
-    statusColor = "text-red-400";
+    statusColor = "text-red-600";
   } else if (absTotalKts >= 0.35) {
     nivel = "Moderada";
     badgeClass = "bg-amber-950/80 text-amber-300 border-amber-500/40";
-    statusColor = "text-amber-400";
+    statusColor = "text-amber-700";
   } else if (absTotalKts >= 0.12) {
     nivel = "Leve";
     badgeClass = "bg-cyan-950/80 text-cyan-300 border-cyan-500/40";
-    statusColor = "text-cyan-400";
+    statusColor = "text-cyan-700";
   }
 
   let tacticaNado = "Sin deriva apreciable. Rumbo libre en ambas direcciones.";
   if (netLateralKts > 0.08) {
-    tacticaNado = "Empieza nadando a Poniente/Fuengirola (en contra) a la ida para volver a favor hacia El Rincón.";
+    tacticaNado = confidence === "Baja"
+      ? "Ligero sesgo hacia El Rincón, pero confirma con referencias en tierra antes de alejarte."
+      : "Empieza nadando a Poniente/Fuengirola (en contra) a la ida para volver a favor hacia El Rincón.";
   } else if (netLateralKts < -0.08) {
-    tacticaNado = "Empieza nadando a Levante/El Rincón (en contra) a la ida para volver a favor hacia Fuengirola.";
+    tacticaNado = confidence === "Baja"
+      ? "Ligero sesgo hacia Fuengirola, pero confirma con referencias en tierra antes de alejarte."
+      : "Empieza nadando a Levante/El Rincón (en contra) a la ida para volver a favor hacia Fuengirola.";
+  } else if (sumAbsKts >= 0.25) {
+    tacticaNado = "Fuerzas de ola, viento y corriente enfrentadas. Comprueba el sentido real en el agua.";
   }
 
   return {
@@ -219,7 +286,17 @@ const calculateLongshoreDrift = (swellH, swellDir, windSpeedKts, windDir, oceanC
     badgeClass,
     statusColor,
     vOlaKts: vOlaKts.toFixed(1),
-    tacticaNado
+    tacticaNado,
+    confidence,
+    confidenceIcon,
+    confidenceBadge,
+    confidenceReason,
+    isCriticalAngle,
+    components: {
+      olaKts: Number(signedOlaKts.toFixed(2)),
+      vientoKts: Number(vWindKtsComponent.toFixed(2)),
+      corrienteKts: Number(vCurrKtsComponent.toFixed(2))
+    }
   };
 };
 
@@ -1000,12 +1077,12 @@ function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, 
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
   const sunAlert = getSunAlertMessage(sunTimes, currentMinutes);
 
-  // HITO 41: Cálculo de Deriva Litoral Oblicua para el Visor Náutico
-  const drift = calculateLongshoreDrift(sH, sDir, wSpd, wDir, currentHour.currVel, currentHour.currDir, facing);
+  // HITO 41 / HITO 52.2: Cálculo de Deriva Litoral Oblicua sincronizado para el Visor Náutico
+  const drift = calculateLongshoreDrift(sH, sDir, wSpd, wDir, currentHour.currVel, currentHour.currDir, facing, sP);
 
   if (drift.nivel === "Fuerte" || drift.nivel === "Moderada") {
     diagTitle = `🧭 Deriva ${drift.nivel}: ${drift.directionText}`;
-    diagDesc = `Ola oblicua (${sDir}°) y viento (${wSpd}kt) empujan ${drift.velocityKts}kt (${drift.velocityKmh}km/h)`;
+    diagDesc = `Empuje ${drift.velocityKts}kt (${drift.velocityKmh}km/h) · Confianza ${drift.confidenceIcon} ${drift.confidence}`;
     diagBadgeClass = drift.badgeClass;
   } else if (isOffshore && wSpd >= 8) {
     diagTitle = "🏔️ Terral / Viento Tierra";
@@ -3738,10 +3815,10 @@ export default function App() {
                 effectiveWaveHeight = waveHeight * scaleFactor;
             }
             
-            // HITO 41: Cálculo de Deriva Litoral Oblicua
+            // HITO 41 / HITO 52.2: Cálculo Vectorial de Deriva Litoral Oblicua + Confianza
             const oceanCurrVel = marineJson?.hourly?.ocean_current_velocity?.[marineI];
             const oceanCurrDir = marineJson?.hourly?.ocean_current_direction?.[marineI];
-            const longshoreDrift = calculateLongshoreDrift(effectiveWaveHeight, waveDir, windKnots, windDir, oceanCurrVel, oceanCurrDir, beach.facing);
+            const longshoreDrift = calculateLongshoreDrift(effectiveWaveHeight, waveDir, windKnots, windDir, oceanCurrVel, oceanCurrDir, beach.facing, period);
 
             let driftInfo = { 
               icon: longshoreDrift.arrowIcon, 
@@ -3749,8 +3826,14 @@ export default function App() {
               short: longshoreDrift.directionText,
               velKts: longshoreDrift.velocityKts,
               velKmh: longshoreDrift.velocityKmh,
+              netLateralKts: longshoreDrift.netLateralKts,
               nivel: longshoreDrift.nivel,
-              tactica: longshoreDrift.tacticaNado
+              tactica: longshoreDrift.tacticaNado,
+              confidence: longshoreDrift.confidence,
+              confidenceIcon: longshoreDrift.confidenceIcon,
+              confidenceBadge: longshoreDrift.confidenceBadge,
+              confidenceReason: longshoreDrift.confidenceReason,
+              components: longshoreDrift.components
             };
 
             const isLevanteMar = waveDir !== undefined && waveDir !== null && waveDir >= 60 && waveDir <= 120;
@@ -3760,7 +3843,20 @@ export default function App() {
               ? Number(cloudConfigAlertas['embudo_min_hs'] || cloudConfigAlertas['EMBUDO_MIN_HS']) : 0.30;
 
             if (isPedregalejo && isLevanteMar && effectiveWaveHeight >= dynEmbudoMinHs) {
-                driftInfo = { icon: "➡️", color: "text-red-600 font-bold bg-red-50 border-red-200", short: "Embudo: Fuengirola", velKts: longshoreDrift.velocityKts, velKmh: longshoreDrift.velocityKmh, nivel: "Fuerte" };
+                driftInfo = {
+                  icon: "⬅️",
+                  color: "text-red-600 font-bold bg-red-50 border-red-200",
+                  short: "Embudo: Fuengirola",
+                  velKts: longshoreDrift.velocityKts,
+                  velKmh: longshoreDrift.velocityKmh,
+                  netLateralKts: -Math.abs(longshoreDrift.netLateralKts || 0.6),
+                  nivel: "Fuerte",
+                  tactica: "Efecto embudo entre espigones hacia Fuengirola. Sal primero hacia El Rincón (en contra).",
+                  confidence: "Alta",
+                  confidenceIcon: "🟢",
+                  confidenceBadge: "bg-emerald-50 text-emerald-700 border-emerald-200",
+                  confidenceReason: "Patrón local verificado (Levante en Pedregalejo)"
+                };
                 localRule = "Efecto Embudo: Alta resistencia";
                 ruleColor = "text-red-700 font-bold bg-red-100 border border-red-300 shadow-sm";
             }
@@ -4113,6 +4209,8 @@ export default function App() {
               waveEnergy: waveEnergy,
               energyCoef: energyCoef,
               swellDir: waveDir === undefined || waveDir === null ? null : waveDir,
+              currVel: oceanCurrVel === undefined || oceanCurrVel === null ? null : oceanCurrVel,
+              currDir: oceanCurrDir === undefined || oceanCurrDir === null ? null : oceanCurrDir,
               ripRisk: ripRisk,
               ripColor: ripColor,
               drift: driftInfo,
@@ -6147,7 +6245,7 @@ export default function App() {
                                   </div>
                                 </div>
 
-                                {/* Tarjeta de Resaca y Corriente */}
+                                {/* Tarjeta de Resaca y Corriente (Hito 52.2: Deriva Vectorial + Nivel de Confianza) */}
                                 <div className="bg-white p-3 rounded-xl border border-slate-100 shadow-sm flex flex-col justify-between">
                                   <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wide">Corrientes y Resaca</span>
                                   <div className="mt-1 space-y-1">
@@ -6155,9 +6253,21 @@ export default function App() {
                                       Resaca: {hour.ripRisk}
                                     </span>
                                     <div className={`flex flex-col gap-0.5 px-1.5 py-1 rounded text-[10px] font-bold ${hour.drift.color}`}>
-                                      <div className="flex items-center gap-1">
-                                        <span>{hour.drift.icon}</span> <span>{hour.drift.short}</span> {hour.drift.velKts && <span className="font-semibold text-slate-500">({hour.drift.velKts} kt)</span>}
+                                      <div className="flex items-center gap-1 flex-wrap">
+                                        <span>{hour.drift.icon}</span>
+                                        <span>{hour.drift.short}</span>
+                                        {hour.drift.velKts && <span className="font-semibold text-slate-500">({hour.drift.velKts} kt)</span>}
                                       </div>
+                                      {hour.drift.confidence && (
+                                        <div className="flex items-center gap-1 flex-wrap mt-0.5">
+                                          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-bold ${hour.drift.confidenceBadge || 'bg-slate-100 text-slate-600 border-slate-200'}`} title={hour.drift.confidenceReason || ''}>
+                                            {hour.drift.confidenceIcon || '🟢'} Confianza {hour.drift.confidence}
+                                          </span>
+                                          {hour.drift.confidenceReason && (
+                                            <span className="text-[8.5px] font-medium text-slate-500 leading-tight">{hour.drift.confidenceReason}</span>
+                                          )}
+                                        </div>
+                                      )}
                                       {hour.drift.tactica && (
                                         <span className="text-[9px] font-normal text-slate-600 block mt-0.5 leading-tight">{hour.drift.tactica}</span>
                                       )}
