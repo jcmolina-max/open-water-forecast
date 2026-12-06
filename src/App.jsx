@@ -3874,15 +3874,34 @@ export default function App() {
             const energyCoef = getDynamicWaveEnergyCoefficient(waveDir, period);
             const waveEnergy = Math.round(Math.pow(effectiveWaveHeight, 2) * period * energyCoef);
             
+            // HITO 52.2: Evaluación física de Resaca (Altura + Periodo Tp + Energía Kj + Entrada Frontal ±20°)
+            const waveFacingDelta = (waveDir !== undefined && waveDir !== null && !isNaN(Number(waveDir)))
+              ? Math.abs((((Number(waveDir) - (beach.facing || 115)) % 360) + 540) % 360 - 180)
+              : 90;
+            const isFrontalWave = waveFacingDelta <= 20;
+
             let ripRisk = "Nulo";
             let ripColor = "text-slate-400 font-medium";
-            if (effectiveWaveHeight >= 1.0 || (effectiveWaveHeight >= 0.8 && period > 6)) {
+            if (
+              effectiveWaveHeight >= 0.85 ||
+              (effectiveWaveHeight >= 0.65 && period >= 5.5) ||
+              waveEnergy >= 25 ||
+              (isFrontalWave && waveEnergy >= 20)
+            ) {
               ripRisk = "Alta";
               ripColor = "text-red-600 font-bold bg-red-50 px-2 py-0.5 rounded";
-            } else if (effectiveWaveHeight >= 0.6) {
+            } else if (
+              effectiveWaveHeight >= 0.50 ||
+              (effectiveWaveHeight >= 0.40 && period >= 5.0) ||
+              waveEnergy >= 12
+            ) {
               ripRisk = "Media";
               ripColor = "text-amber-600 font-bold bg-amber-50 px-2 py-0.5 rounded";
-            } else if (effectiveWaveHeight >= 0.3) {
+            } else if (
+              effectiveWaveHeight >= 0.25 ||
+              (effectiveWaveHeight >= 0.20 && period >= 5.0) ||
+              waveEnergy >= 4
+            ) {
               ripRisk = "Baja";
               ripColor = "text-blue-600 font-medium";
             }
