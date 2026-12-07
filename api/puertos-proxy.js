@@ -38,16 +38,23 @@ function extractLatestFromStation(rawJson, columnMap) {
 
   const out = {};
   let latestEpoch = null;
+  // Frescura máxima estricta: 2h + 15 min de margen por lag de publicación de Puertos (135 min = 8100 s)
+  const nowEpochSec = Math.floor(Date.now() / 1000);
+  const MAX_FRESHNESS_SEC = 135 * 60;
 
   for (const [key, colIdx] of Object.entries(colIndices)) {
     out[key] = null;
     for (let i = rows.length - 1; i >= 0; i--) {
       const row = rows[i];
       if (!Array.isArray(row) || row.length <= colIdx) continue;
+      const ts = Number(row[0]);
+      if (Number.isFinite(ts) && (nowEpochSec - ts) > MAX_FRESHNESS_SEC) {
+        // Las filas están ordenadas ascendentemente: las anteriores son aún más antiguas
+        break;
+      }
       const val = parsePortusNumericCell(row[colIdx]);
       if (val !== null) {
         out[key] = val;
-        const ts = Number(row[0]);
         if (Number.isFinite(ts) && (latestEpoch === null || ts > latestEpoch)) {
           latestEpoch = ts;
         }
