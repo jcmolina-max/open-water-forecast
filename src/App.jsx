@@ -9811,10 +9811,10 @@ export default function App() {
                                 bWave = parseBoyaNum(buoyInfo.height || matchedLog.boyaAltura, 0.01, 2.5);
                                 if (bTemp === null) bTemp = parseBoyaNum(matchedLog.boyaTemp, 10, 35);
                                 if (bWind === null) bWind = parseBoyaNum(matchedLog.boyaVientoKnots || matchedLog.boyaViento, 0, 60);
-                              } else if (Math.abs(slotTs - nowTs) <= 60 * 60000 && latestBuoyHeight) {
-                                bWave = parseBoyaNum(latestBuoyHeight, 0.01, 2.5);
-                                if (bTemp === null) bTemp = parseBoyaNum(latestBuoyTemp, 10, 35);
-                                if (bWind === null) bWind = parseBoyaNum(latestBuoyWindSpeed, 0, 60);
+                              } else if (Math.abs(slotTs - nowTs) <= 60 * 60000 && activeBuoyReading) {
+                                if (activeBuoyReading.altura !== null) bWave = parseBoyaNum(activeBuoyReading.altura, 0.01, 2.5);
+                                if (bTemp === null && activeBuoyReading.tempAgua !== null) bTemp = parseBoyaNum(activeBuoyReading.tempAgua, 10, 35);
+                                if (bWind === null && activeBuoyReading.vientoNudos !== null) bWind = parseBoyaNum(activeBuoyReading.vientoNudos, 0, 60);
                               }
                             }
                           }
