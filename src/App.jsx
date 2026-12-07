@@ -46,13 +46,13 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 52.3 - Indicador Minimalista de Calibración 7x5 y Aire Real 4505)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 52.3b - Recuperación Sensor a Sensor + Contadores Históricos Totales 7x5)
 const APP_BUILD_INFO = {
-  version: "v9.4.52-3",
+  version: "v9.4.52-3b",
   hito: "HITO_52_3",
-  nombreHito: "Barra Dual 4505 + Deriva/Resaca Física + Calibración Minimalista 7x5",
+  nombreHito: "Barra Dual 4505 + Deriva/Resaca + Contadores Totales 7x5",
   rama: "MEJORAS",
-  fechaBuild: "2026-12-06"
+  fechaBuild: "2026-12-07"
 };
 
 const APPS_SCRIPT_WEBHOOK = "https://script.google.com/macros/s/AKfycbxj05C1DArK4ZQyQ16NNXlLnCWVbPdpLMz4TUOXhyA-6IEpALmofqfRzQ3fR7oJBsgd/exec";
@@ -2623,6 +2623,11 @@ export default function App() {
       return JSON.parse(localStorage.getItem('openwater_calibracion_sectores') || 'null');
     } catch(e) { return null; }
   });
+  const [cloudReportStats, setCloudReportStats] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('openwater_report_stats') || 'null');
+    } catch(e) { return null; }
+  });
   const [isBeachDropdownOpen, setIsBeachDropdownOpen] = useState(false);
   const [isAdminCalibMapExpanded, setIsAdminCalibMapExpanded] = useState(true);
   const [cloudConfigAlertas, setCloudConfigAlertas] = useState(() => {
@@ -2747,77 +2752,125 @@ export default function App() {
   const adminForecast = useMemo(() => getForecastForSlot(adminPlaya, adminFechaNado, adminHoraNado, beachData, comparisonForecast, selectedBeach, cloudConfigSectores), [adminPlaya, adminFechaNado, adminHoraNado, beachData, comparisonForecast, selectedBeach, cloudConfigSectores]);
 
   // Telemetría activa resuelta de Boya y Estación Meteorológica (Fail-safe contra lecturas parciales / lags de publicación)
-  // Hito 52.1: Prioridad 1 = Proxy Edge en vivo (/api/puertos-proxy?mode=latest con AirTemp 4505); Fallback = Sheets (portusRealData / historial)
+  // Hito 52.1 + 52.3b: Prioridad 1 = Proxy Edge en vivo (/api/puertos-proxy?mode=latest con AirTemp 4505);
+  // Fallback = Sheets (portusRealData) -> recuperación independiente sensor a sensor en boyaRealHourlyHistory.
+  // REGLA ESTRICTA DE FRESCURA: Máximo 2h + 15 min de margen (135 min). Si un sensor supera 135 min -> null (sin dato).
   const activeBuoyReading = useMemo(() => {
+    const MAX_FRESHNESS_MS = 135 * 60 * 1000;
+    const nowMs = Date.now();
+
     const parseNumSafe = (v) => {
-      if (v === null || v === undefined || v === '' || String(v).toLowerCase().includes('parcial')) return null;
+      if (v === null || v === undefined || v === '' || String(v).toLowerCase().includes('parcial') || String(v).trim() === '-') return null;
       const n = Number(String(v).replace(',', '.'));
       return Number.isFinite(n) ? n : null;
     };
 
-    const liveBoya = livePuertosData?.boya || null;
-    const liveMeteo = livePuertosData?.meteo || null;
+    const isEpochFresh = (epochSec) => {
+      const n = Number(epochSec);
+      if (!Number.isFinite(n) || n <= 0) return true;
+      return (nowMs - n * 1000) <= MAX_FRESHNESS_MS;
+    };
 
-    // Buscar respaldo más reciente con oleaje válido en boyaRealHourlyHistory
-    let histValid = null;
-    if (boyaRealHourlyHistory && boyaRealHourlyHistory.length > 0) {
-      for (let i = boyaRealHourlyHistory.length - 1; i >= 0; i--) {
+    const isRecordFresh = (rec) => {
+      if (!rec) return false;
+      if (rec.estado === 'SIN_DATOS_RECIENTES') return false;
+      const rawIso = rec.iso || rec.fechaHora || '';
+      if (rawIso) {
+        const normalized = String(rawIso).trim().replace(' ', 'T');
+        const dt = new Date(normalized);
+        if (!isNaN(dt.getTime())) {
+          return (nowMs - dt.getTime()) <= MAX_FRESHNESS_MS;
+        }
+      }
+      if (rec.id && String(rec.id).length >= 13 && String(rec.id).includes('-')) {
+        const s = String(rec.id);
+        const dt = new Date(
+          parseInt(s.substring(0, 4), 10),
+          parseInt(s.substring(4, 6), 10) - 1,
+          parseInt(s.substring(6, 8), 10),
+          parseInt(s.substring(9, 11), 10),
+          parseInt(s.substring(11, 13), 10),
+          0
+        );
+        if (!isNaN(dt.getTime())) {
+          return (nowMs - dt.getTime()) <= MAX_FRESHNESS_MS;
+        }
+      }
+      return true;
+    };
+
+    const rawLiveBoya = livePuertosData?.boya || null;
+    const rawLiveMeteo = livePuertosData?.meteo || null;
+    const liveBoya = (rawLiveBoya && isEpochFresh(rawLiveBoya.timestampUtc)) ? rawLiveBoya : null;
+    const liveMeteo = (rawLiveMeteo && isEpochFresh(rawLiveMeteo.timestampUtc)) ? rawLiveMeteo : null;
+    const freshPortus = (portusRealData && isRecordFresh(portusRealData)) ? portusRealData : null;
+
+    // Búsqueda inversa independiente sensor a sensor en historial horario (máximo últimas 3 filas y <= 135 min)
+    const findLastValidInHistory = (getter) => {
+      if (!Array.isArray(boyaRealHourlyHistory) || boyaRealHourlyHistory.length === 0) return null;
+      const minIdx = Math.max(0, boyaRealHourlyHistory.length - 3);
+      for (let i = boyaRealHourlyHistory.length - 1; i >= minIdx; i--) {
         const item = boyaRealHourlyHistory[i];
-        if (item && parseNumSafe(item.altura) !== null) {
-          histValid = item;
+        if (!item || !isRecordFresh(item)) break;
+        const val = parseNumSafe(getter(item));
+        if (val !== null) return val;
+      }
+      return null;
+    };
+
+    let histMetaItem = null;
+    if (Array.isArray(boyaRealHourlyHistory) && boyaRealHourlyHistory.length > 0) {
+      const minIdx = Math.max(0, boyaRealHourlyHistory.length - 3);
+      for (let i = boyaRealHourlyHistory.length - 1; i >= minIdx; i--) {
+        const item = boyaRealHourlyHistory[i];
+        if (item && isRecordFresh(item)) {
+          histMetaItem = item;
           break;
         }
       }
     }
 
     const altura = parseNumSafe(liveBoya?.altura)
-      ?? parseNumSafe(portusRealData?.altura)
-      ?? parseNumSafe(histValid?.altura)
-      ?? parseNumSafe(latestBuoyHeight);
+      ?? parseNumSafe(freshPortus?.altura)
+      ?? findLastValidInHistory(item => item?.altura);
 
     const periodo = parseNumSafe(liveBoya?.periodoPico)
       ?? parseNumSafe(liveBoya?.periodoMedio)
-      ?? parseNumSafe(portusRealData?.periodoPico)
-      ?? parseNumSafe(portusRealData?.periodoMedio)
-      ?? parseNumSafe(histValid?.periodoPico)
-      ?? parseNumSafe(histValid?.periodoMedio)
-      ?? parseNumSafe(latestBuoyPeriod);
+      ?? parseNumSafe(freshPortus?.periodoPico)
+      ?? parseNumSafe(freshPortus?.periodoMedio)
+      ?? findLastValidInHistory(item => item?.periodo ?? item?.periodoPico ?? item?.periodoMedio);
 
     const dirOleaje = parseNumSafe(liveBoya?.dirOleaje)
-      ?? parseNumSafe(portusRealData?.dirOleaje)
-      ?? parseNumSafe(histValid?.dirOleaje)
-      ?? parseNumSafe(latestBuoyDir);
+      ?? parseNumSafe(freshPortus?.dirOleaje)
+      ?? findLastValidInHistory(item => item?.dirOla ?? item?.dirOleaje);
 
     const tempAgua = parseNumSafe(liveBoya?.tempAgua)
-      ?? parseNumSafe(portusRealData?.tempAgua)
-      ?? parseNumSafe(histValid?.tempAgua)
-      ?? parseNumSafe(latestBuoyTemp);
+      ?? parseNumSafe(freshPortus?.tempAgua)
+      ?? findLastValidInHistory(item => item?.tempAgua);
 
     const vientoNudos = parseNumSafe(liveMeteo?.vientoNudos)
-      ?? parseNumSafe(portusRealData?.vientoNudos)
-      ?? parseNumSafe(histValid?.vientoNudos)
-      ?? (latestBuoyWindSpeed ? parseNumSafe(String(latestBuoyWindSpeed).replace(/[^0-9.,]/g, '')) : null);
+      ?? parseNumSafe(freshPortus?.vientoNudos)
+      ?? findLastValidInHistory(item => item?.vientoKnots ?? item?.vientoNudos);
 
     const vientoMs = parseNumSafe(liveMeteo?.vientoMs)
-      ?? parseNumSafe(portusRealData?.vientoMs)
-      ?? parseNumSafe(histValid?.vientoMs)
+      ?? parseNumSafe(freshPortus?.vientoMs)
+      ?? findLastValidInHistory(item => item?.vientoMs)
       ?? (vientoNudos !== null ? Number((vientoNudos / 1.94384).toFixed(1)) : null);
 
     const dirViento = parseNumSafe(liveMeteo?.dirViento)
-      ?? parseNumSafe(portusRealData?.dirViento)
-      ?? parseNumSafe(histValid?.dirViento)
-      ?? parseNumSafe(latestBuoyWindDir);
+      ?? parseNumSafe(freshPortus?.dirViento)
+      ?? findLastValidInHistory(item => item?.dirViento);
 
     const tempAire = parseNumSafe(liveMeteo?.tempAire)
-      ?? parseNumSafe(portusRealData?.tempAire)
-      ?? null;
+      ?? parseNumSafe(freshPortus?.tempAire)
+      ?? findLastValidInHistory(item => item?.tempAire);
 
     const horaMeteo = liveMeteo?.horaStr || '';
     const horaBoya = liveBoya?.horaStr || '';
-    const horaStr = horaMeteo || horaBoya || portusRealData?.hora || portusRealData?.fechaHora || histValid?.hora || histValid?.fechaHora || (latestBuoyDate ? formatFriendlyDate(latestBuoyDate) : '');
+    const horaStr = horaMeteo || horaBoya || freshPortus?.hora || freshPortus?.fechaHora || histMetaItem?.hora || histMetaItem?.fechaHora || '';
 
     const hasLiveProxy = Boolean(liveBoya || liveMeteo);
-    const hasOfficial = hasLiveProxy || Boolean(portusRealData?.altura || histValid?.altura);
+    const hasOfficial = hasLiveProxy || Boolean(altura !== null || vientoNudos !== null || tempAgua !== null || tempAire !== null);
 
     return {
       altura,
@@ -2837,9 +2890,9 @@ export default function App() {
         ? '📡 Boya 1514 + Dique 4505 (En vivo)'
         : hasOfficial
           ? '📡 Boya 1514 + Dique 4505'
-          : (latestBuoySource || 'Calibración previa')
+          : 'Sin lectura reciente (>2h)'
     };
-  }, [livePuertosData, portusRealData, boyaRealHourlyHistory, latestBuoyHeight, latestBuoyPeriod, latestBuoyDir, latestBuoyTemp, latestBuoyWindSpeed, latestBuoyWindDir, latestBuoyDate, latestBuoySource]);
+  }, [livePuertosData, portusRealData, boyaRealHourlyHistory]);
 
   // Helper para interpretar marcas de tiempo de logs en diversos formatos, priorizando la fecha y hora REAL de la sesión
   function parseLogTimestamp(log) {
@@ -3487,10 +3540,11 @@ export default function App() {
       rincon_victoria: { lev_anortado: [0.40, 0.60], levante: [0.70, 0.85], sur: [0.50, 0.70], poniente: [1.00, 1.00], terral: [0.25, 0.20] }
     };
 
+    const hasStatsSummary = !!(cloudReportStats && cloudReportStats.por_sector && Object.keys(cloudReportStats.por_sector).length > 0);
     const hasSheetsSummary = !!(cloudCalibracionSectores && typeof cloudCalibracionSectores === 'object' && Object.keys(cloudCalibracionSectores).length > 0);
     const fallbackCounts = {};
 
-    if (!hasSheetsSummary && Array.isArray(calibrationHistory) && calibrationHistory.length > 0) {
+    if (!hasStatsSummary && !hasSheetsSummary && Array.isArray(calibrationHistory) && calibrationHistory.length > 0) {
       calibrationHistory.forEach((l, idx) => {
         if (!l || !l.playa) return;
         if (l.realOlas === undefined || l.realOlas === null || l.realOlas === '') return;
@@ -3506,32 +3560,52 @@ export default function App() {
         const rWaveDir = parseWindDirToDegrees(l.boyaDireccion || l.realVientoDir);
         const rKnots = l.realVientoKnots || l.appVientoNudos || 6.5;
         const rTemp = l.tempAire || 26;
-        const secId = getSectorKeyForHour(l.playa, rWaveDir, rWDir, rKnots, rTemp).replace(/_(suave|fuerte)$/, '');
+        const fullSec = getSectorKeyForHour(l.playa, rWaveDir, rWDir, rKnots, rTemp);
+        const isF = fullSec.endsWith('_fuerte');
+        const secId = fullSec.replace(/_(suave|fuerte)$/, '');
         const ck = `${l.playa}__${secId}`;
-        fallbackCounts[ck] = (fallbackCounts[ck] || 0) + 1;
+        if (!fallbackCounts[ck]) fallbackCounts[ck] = { total: 0, suave: 0, fuerte: 0 };
+        fallbackCounts[ck].total += 1;
+        if (isF) fallbackCounts[ck].fuerte += 1;
+        else fallbackCounts[ck].suave += 1;
       });
     }
 
     const matrix = {};
+    const totalsByBeach = {};
     let totalCalibrated = 0;
     let totalPartial = 0;
+    let totalGlobal = 0;
 
     CALIBRATION_BEACHES_LIST.forEach(b => {
       matrix[b.key] = {};
+      totalsByBeach[b.key] = 0;
       CALIBRATION_SECTORS_LIST.forEach(sec => {
+        const statCell = hasStatsSummary ? cloudReportStats?.por_sector?.[b.key]?.[sec.id] : null;
         const sheetCell = hasSheetsSummary ? cloudCalibracionSectores?.[b.key]?.[sec.id] : null;
-        if (sheetCell) {
-          const st = sheetCell.status || (sheetCell.verified || (sheetCell.nados || 0) >= 3 ? 'calibrated' : ((sheetCell.nados || 0) >= 1 || sheetCell.adjusted ? 'partial' : 'theoretical'));
+
+        if (statCell || sheetCell) {
+          const statTotal = statCell ? (Number(statCell.total) || 0) : 0;
+          const sheetTotal = sheetCell ? (Number(sheetCell.nados) || 0) : 0;
+          const nados = Math.max(statTotal, sheetTotal);
+          const suave = statCell ? (Number(statCell.suave) || 0) : (sheetCell?.suave !== undefined ? Number(sheetCell.suave) : null);
+          const fuerte = statCell ? (Number(statCell.fuerte) || 0) : (sheetCell?.fuerte !== undefined ? Number(sheetCell.fuerte) : null);
+          const verified = !!(sheetCell?.verified || nados >= 3);
+          const adjusted = !!(sheetCell?.adjusted);
+          const st = verified || nados >= 3 ? 'calibrated' : (nados >= 1 || adjusted ? 'partial' : 'theoretical');
           matrix[b.key][sec.id] = {
             status: st,
-            nados: Number(sheetCell.nados) || 0,
-            verified: !!sheetCell.verified,
-            adjusted: !!sheetCell.adjusted,
-            factory: sheetCell.factory ?? null,
-            active: sheetCell.active ?? null
+            nados,
+            suave,
+            fuerte,
+            verified,
+            adjusted,
+            factory: sheetCell?.factory ?? null,
+            active: sheetCell?.active ?? null
           };
         } else {
-          const nados = fallbackCounts[`${b.key}__${sec.id}`] || 0;
+          const fb = fallbackCounts[`${b.key}__${sec.id}`] || { total: 0, suave: 0, fuerte: 0 };
+          const nados = fb.total;
           let adjusted = false;
           let activeVal = null;
           const defPair = factoryDefaults[b.key]?.[sec.id] || [0.50, 0.70];
@@ -3554,25 +3628,35 @@ export default function App() {
           matrix[b.key][sec.id] = {
             status: st,
             nados,
+            suave: fb.suave,
+            fuerte: fb.fuerte,
             verified: false,
             adjusted,
             factory: defPair[0],
             active: activeVal !== null ? activeVal : defPair[0]
           };
         }
+        totalsByBeach[b.key] += (matrix[b.key][sec.id].nados || 0);
+        totalGlobal += (matrix[b.key][sec.id].nados || 0);
         if (matrix[b.key][sec.id].status === 'calibrated') totalCalibrated += 1;
         else if (matrix[b.key][sec.id].status === 'partial') totalPartial += 1;
       });
     });
 
+    if (hasStatsSummary && Number.isFinite(Number(cloudReportStats.total_global)) && Number(cloudReportStats.total_global) > totalGlobal) {
+      totalGlobal = Number(cloudReportStats.total_global);
+    }
+
     return {
       matrix,
+      totalsByBeach,
+      totalGlobal,
       totalCalibrated,
       totalPartial,
       totalCells: CALIBRATION_BEACHES_LIST.length * CALIBRATION_SECTORS_LIST.length,
-      source: hasSheetsSummary ? 'sheets' : 'fallback'
+      source: hasStatsSummary ? 'contadores' : (hasSheetsSummary ? 'sheets' : 'fallback')
     };
-  }, [cloudCalibracionSectores, cloudConfigSectores, calibrationHistory, discardedReportIds]);
+  }, [cloudReportStats, cloudCalibracionSectores, cloudConfigSectores, calibrationHistory, discardedReportIds]);
 
   function getSectorCalibrationMeta(beachKey, sectorId) {
     const cleanSec = String(sectorId || 'levante').replace(/_(suave|fuerte)$/, '');
@@ -4645,6 +4729,12 @@ export default function App() {
         if (incomingPlayas && Object.keys(incomingPlayas).length > 0) {
           setCloudConfigPlayas(incomingPlayas);
           try { localStorage.setItem('openwater_config_playas', JSON.stringify(incomingPlayas)); } catch(e) {}
+        }
+
+        const incomingReportStats = (json && json.estadisticas_reportes) || null;
+        if (incomingReportStats && typeof incomingReportStats === 'object') {
+          setCloudReportStats(incomingReportStats);
+          try { localStorage.setItem('openwater_report_stats', JSON.stringify(incomingReportStats)); } catch(e) {}
         }
 
         const incomingCalibSectores = (json && json.calibracion_sectores) || null;
@@ -8754,13 +8844,16 @@ export default function App() {
                               onClick={() => setIsAdminCalibMapExpanded(prev => !prev)}
                               className="w-full px-4 py-3 flex items-center justify-between gap-2 bg-slate-900 text-white hover:bg-slate-800 transition-colors cursor-pointer"
                             >
-                              <div className="flex items-center gap-2 min-w-0">
+                              <div className="flex items-center gap-2 min-w-0 flex-wrap">
                                 <ShieldCheck size={16} className="text-emerald-400 shrink-0" />
                                 <span className="text-xs font-black tracking-tight truncate">
                                   Mapa Global de Calibración (7 Playas × 5 Sectores)
                                 </span>
                                 <span className="text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 rounded-full shrink-0">
                                   {calibrationMatrix7x5.totalCalibrated}/{calibrationMatrix7x5.totalCells} ({progressPct}%)
+                                </span>
+                                <span className="text-[10px] font-extrabold bg-sky-500/20 text-sky-200 border border-sky-400/30 px-2 py-0.5 rounded-full shrink-0">
+                                  📊 {calibrationMatrix7x5.totalGlobal} reportes totales
                                 </span>
                               </div>
                               {isAdminCalibMapExpanded ? <ChevronUp size={16} className="text-slate-300 shrink-0" /> : <ChevronDown size={16} className="text-slate-300 shrink-0" />}
@@ -8778,7 +8871,11 @@ export default function App() {
                                   <div className="flex items-center justify-between mt-1 text-[10px] font-semibold text-slate-500">
                                     <span>{calibrationMatrix7x5.totalCalibrated} calibrados · {calibrationMatrix7x5.totalPartial} en curso · {calibrationMatrix7x5.totalCells - calibrationMatrix7x5.totalCalibrated - calibrationMatrix7x5.totalPartial} teóricos</span>
                                     <span className="text-slate-400">
-                                      {calibrationMatrix7x5.source === 'sheets' ? 'Sincronizado con ANALISIS_CUADRILATERO' : 'Estimación local'}
+                                      {calibrationMatrix7x5.source === 'contadores'
+                                        ? 'Contadores totales (Calibración + Histórico)'
+                                        : calibrationMatrix7x5.source === 'sheets'
+                                          ? 'Sincronizado con ANALISIS_CUADRILATERO'
+                                          : 'Estimación local'}
                                     </span>
                                   </div>
                                 </div>
@@ -8787,7 +8884,7 @@ export default function App() {
                                   <table className="w-full text-left border-collapse min-w-[480px]">
                                     <thead>
                                       <tr className="bg-slate-100/90 text-[9px] font-extrabold text-slate-500 uppercase tracking-wider border-b border-slate-200">
-                                        <th className="py-2 px-2.5">Playa</th>
+                                        <th className="py-2 px-2.5">Playa (Total rep.)</th>
                                         {CALIBRATION_SECTORS_LIST.map(sec => (
                                           <th key={sec.id} className="py-2 px-1.5 text-center">{sec.shortLabel}</th>
                                         ))}
@@ -8796,16 +8893,20 @@ export default function App() {
                                     <tbody className="divide-y divide-slate-100 text-[11px]">
                                       {CALIBRATION_BEACHES_LIST.map(b => {
                                         const isCurrent = b.key === selectedBeach;
+                                        const beachTotalRep = calibrationMatrix7x5.totalsByBeach?.[b.key] || 0;
                                         return (
                                           <tr key={b.key} className={isCurrent ? 'bg-blue-50/70' : 'hover:bg-slate-50/80'}>
                                             <td className="py-2 px-2.5 font-bold text-slate-800 whitespace-nowrap">
                                               <button
                                                 type="button"
                                                 onClick={() => handleSelectBeach(b.key)}
-                                                className="hover:text-blue-700 transition-colors cursor-pointer flex items-center gap-1"
+                                                className="hover:text-blue-700 transition-colors cursor-pointer flex items-center gap-1.5"
                                                 title="Cambiar playa activa en la app"
                                               >
                                                 <span className={isCurrent ? 'text-blue-700 font-black' : ''}>{b.label}</span>
+                                                <span className="text-[9px] font-extrabold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-full">
+                                                  {beachTotalRep}
+                                                </span>
                                                 {isCurrent && <span className="text-[8px] uppercase px-1 py-0.5 rounded bg-blue-100 text-blue-700 font-black">Activa</span>}
                                               </button>
                                             </td>
@@ -9010,8 +9111,13 @@ export default function App() {
 
                           return (
                             <div key={bKey} className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200/80 space-y-2.5">
-                              <div className="border-b border-slate-200 pb-1.5 flex justify-between items-center">
-                                <strong className="text-slate-900 font-black text-sm">{bName}</strong>
+                              <div className="border-b border-slate-200 pb-1.5 flex justify-between items-center gap-2">
+                                <div className="flex items-center gap-2">
+                                  <strong className="text-slate-900 font-black text-sm">{bName}</strong>
+                                  <span className="text-[9px] font-extrabold text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full">
+                                    📊 {calibrationMatrix7x5.totalsByBeach?.[bKey] || 0} rep. totales
+                                  </span>
+                                </div>
                                 <span className="text-[9px] font-bold text-slate-400 uppercase">10 Sectores (5 × 2 Intensidades / 12 kn)</span>
                               </div>
 
@@ -9159,19 +9265,35 @@ export default function App() {
                                     devVsActiveText = `${devVsActiveNum >= 0 ? '+' : ''}${Math.round(devVsActiveNum)}%`;
                                   }
 
+                                  const persistentSecCell = calibrationMatrix7x5.matrix?.[bKey]?.[sec.secBaseKey];
+                                  const persistentSubCount = persistentSecCell
+                                    ? (sec.isFuerte ? persistentSecCell.fuerte : persistentSecCell.suave)
+                                    : null;
+                                  const showPersistentBadge = persistentSubCount !== null && persistentSubCount !== undefined && persistentSubCount > 0;
+
                                   return (
                                     <div key={sec.key} className="bg-white p-3 rounded-xl border border-slate-200/60 shadow-sm space-y-2.5">
-                                      <div className="flex justify-between items-center text-xs">
+                                      <div className="flex justify-between items-center gap-2 flex-wrap text-xs">
                                         <strong className="text-slate-800 font-extrabold">{sec.title}</strong>
-                                        <button 
-                                          type="button"
-                                          onClick={() => setExpandedSectorAudit(prev => ({ ...prev, [storageKey]: !prev[storageKey] }))}
-                                          className="text-[9px] font-extrabold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-full flex items-center gap-1 cursor-pointer transition-all shadow-2xs"
-                                          title="Click para ver y auditar los nados de este sector"
-                                        >
-                                          <span>{totalLogsCount} válidos ({allSectorLogs.length} tot.)</span>
-                                          <ChevronDown size={11} className={expandedSectorAudit && expandedSectorAudit[storageKey] ? "rotate-180 transition-transform" : "transition-transform"} />
-                                        </button>
+                                        <div className="flex items-center gap-1.5">
+                                          {showPersistentBadge && (
+                                            <span
+                                              className="text-[9px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full"
+                                              title="Total histórico acumulado en este sub-sector (Calibración + Histórico archivado)"
+                                            >
+                                              📚 Hist: {persistentSubCount}
+                                            </span>
+                                          )}
+                                          <button 
+                                            type="button"
+                                            onClick={() => setExpandedSectorAudit(prev => ({ ...prev, [storageKey]: !prev[storageKey] }))}
+                                            className="text-[9px] font-extrabold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-full flex items-center gap-1 cursor-pointer transition-all shadow-2xs"
+                                            title="Click para ver y auditar los nados recientes cargados en este sector"
+                                          >
+                                            <span>{totalLogsCount} rec. ({allSectorLogs.length} tot.)</span>
+                                            <ChevronDown size={11} className={expandedSectorAudit && expandedSectorAudit[storageKey] ? "rotate-180 transition-transform" : "transition-transform"} />
+                                          </button>
+                                        </div>
                                       </div>
 
                                       <div className="flex justify-between items-center text-xs bg-slate-50 p-2 rounded-lg border border-slate-100">
