@@ -46,13 +46,13 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 52.3b - Recuperación Sensor a Sensor + Contadores Históricos Totales 7x5)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 52.4b - Push Inteligente 5 Días Alineado 100% con App)
 const APP_BUILD_INFO = {
-  version: "v9.4.52-3b",
-  hito: "HITO_52_3",
-  nombreHito: "Barra Dual 4505 + Deriva/Resaca + Contadores Totales 7x5",
+  version: "v9.4.52-4b",
+  hito: "HITO_52_4",
+  nombreHito: "Push Inteligente 5 Días (Opción C) + Resumen Oportunidades",
   rama: "MEJORAS",
-  fechaBuild: "2026-12-07"
+  fechaBuild: "2026-12-09"
 };
 
 const APPS_SCRIPT_WEBHOOK = "https://script.google.com/macros/s/AKfycbxj05C1DArK4ZQyQ16NNXlLnCWVbPdpLMz4TUOXhyA-6IEpALmofqfRzQ3fR7oJBsgd/exec";
@@ -1916,6 +1916,7 @@ function urlBase64ToUint8Array(base64String) {
 function PushNotificationModal({ 
   isOpen, 
   onClose, 
+  onOpenOpportunities,
   vapidPublicKey = "BBd2zgCtf2M_SnXfMy4WC6QScpQEt1R2317LqJiAWQbc19LBSIXcSsxLgRoZiNwz2ZNTw0JedEFnxuPRTVBWKh0",
   webhookUrl = "https://script.google.com/macros/s/AKfycbxj05C1DArK4ZQyQ16NNXlLnCWVbPdpLMz4TUOXhyA-6IEpALmofqfRzQ3fR7oJBsgd/exec",
   currentBeach = "misericordia"
@@ -1924,10 +1925,22 @@ function PushNotificationModal({
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [testLoading, setTestLoading] = useState(false);
-  const [profile, setProfile] = useState('nadador');
-  const [selectedBeach, setSelectedBeach] = useState('todas');
+  const [profile, setProfile] = useState(() => {
+    try { return localStorage.getItem('openwater_push_profile') || 'nadador'; } catch (e) { return 'nadador'; }
+  });
+  const [selectedBeach, setSelectedBeach] = useState(() => {
+    try { return localStorage.getItem('openwater_push_beach') || 'todas'; } catch (e) { return 'todas'; }
+  });
   const [statusMessage, setStatusMessage] = useState(null);
   const [isSupported, setIsSupported] = useState(true);
+
+  useEffect(() => {
+    try { localStorage.setItem('openwater_push_profile', profile); } catch (e) {}
+  }, [profile]);
+
+  useEffect(() => {
+    try { localStorage.setItem('openwater_push_beach', selectedBeach); } catch (e) {}
+  }, [selectedBeach]);
 
   useEffect(() => {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
@@ -2010,7 +2023,7 @@ function PushNotificationModal({
       setIsSubscribed(true);
       setStatusMessage({ 
         type: 'success', 
-        text: '¡Alertas activadas con éxito! Recibirás avisos a 72h según tus condiciones preferidas.' 
+        text: '¡Alertas inteligentes a 5 días activadas! Solo te avisaremos cuando haya buena ventana, confirmación para mañana o cambio importante.' 
       });
     } catch (err) {
       console.error("Error al suscribir:", err);
@@ -2067,17 +2080,18 @@ function PushNotificationModal({
       try {
         const reg = await navigator.serviceWorker.ready;
         if (reg.showNotification) {
+          const testUrl = `/?alerta=5d&perfil=${encodeURIComponent(profile)}&playa=${encodeURIComponent(selectedBeach)}`;
           reg.showNotification('🌊 OpenWater Tracker Málaga', {
             body: profile === 'nadador'
-              ? '✨ ¡Alerta Mar Balsa a 72h! Ola 0.18m y viento suave en Misericordia. Ventana de Oro: 08:30 a 11:00.'
-              : '🏄 ¡Swell de Levante a 72h! Marejada de 0.85m con periodo Tp 5.8s en la bahía.',
+              ? '✨ ¡Mañana Mar Balsa en La Misericordia! 08:00-11:00 con ola 0.16m y viento 5kt (+2 días en 5d). Toca para ver 5 días.'
+              : '🏄 ¡Mañana Swell Poniente/SO en Rincón de la Victoria! 0.78m · 6.2s (09:00-13:00). Toca para ver 5 días.',
             icon: '/icon-192.png',
             badge: '/badge-72.png',
             vibrate: [300, 100, 300, 100, 300],
-            tag: 'openwater-alerta-72h',
+            tag: 'openwater-alerta-5d',
             renotify: true,
             requireInteraction: true,
-            data: { url: '/' }
+            data: { url: testUrl }
           });
           setStatusMessage({ 
             type: 'success', 
@@ -2176,8 +2190,8 @@ function PushNotificationModal({
               <BellRing size={26} className="text-yellow-300 animate-pulse" />
             </div>
             <div>
-              <h2 className="text-xl font-black tracking-tight">Alertas Náuticas a 72 Horas</h2>
-              <p className="text-xs text-blue-100 font-medium">Previsión anticipada en tu móvil sin apps pesadas</p>
+              <h2 className="text-xl font-black tracking-tight">Alertas Inteligentes a 5 Días</h2>
+              <p className="text-xs text-blue-100 font-medium">Sin spam: solo te avisamos si hay buena ventana o cambio real</p>
             </div>
           </div>
         </div>
@@ -2185,6 +2199,24 @@ function PushNotificationModal({
         {/* Contenido del modal */}
         <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
           
+          {/* Acceso rápido al Radar de Oportunidades a 5 días (Hito 52.4) */}
+          {typeof onOpenOpportunities === 'function' && (
+            <button
+              type="button"
+              onClick={() => onOpenOpportunities(profile, selectedBeach)}
+              className="w-full p-3.5 rounded-2xl bg-gradient-to-r from-sky-50 via-blue-50 to-indigo-50 hover:from-sky-100 hover:to-indigo-100 border border-blue-200/80 flex items-center justify-between gap-3 text-left transition-all shadow-sm group"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-xl shrink-0">🔭</span>
+                <div className="min-w-0">
+                  <span className="block text-xs font-black text-blue-900">Ver Resumen de Oportunidades a 5 Días</span>
+                  <span className="block text-[11px] text-blue-700/80 truncate">Consulta ahora el mejor día y la playa ganadora de esta semana</span>
+                </div>
+              </div>
+              <ArrowUpRight size={18} className="text-blue-600 shrink-0 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+            </button>
+          )}
+
           {/* Mensajes de estado */}
           {statusMessage && (
             <div className={`p-3.5 rounded-2xl text-xs font-semibold flex items-center space-x-2 ${
@@ -2203,8 +2235,8 @@ function PushNotificationModal({
           <div className="flex items-start space-x-3 p-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs text-slate-600">
             <ShieldCheck size={20} className="text-emerald-600 shrink-0 mt-0.5" />
             <div>
-              <strong className="text-slate-800 block mb-0.5 font-bold">100% Anónimo y Seguro (Sin correos ni RGPD)</strong>
-              No recopilamos emails, teléfonos ni nombres. La alerta viaja cifrada directamente a tu navegador mediante el protocolo oficial W3C Push.
+              <strong className="text-slate-800 block mb-0.5 font-bold">100% Anónimo y Sin Spam (Máx. 1 aviso/día)</strong>
+              No recopilamos emails ni teléfonos. Solo enviamos aviso cuando aparece una nueva ventana en 5 días, se confirma mañana o cambia bruscamente el parte.
             </div>
           </div>
 
@@ -2228,7 +2260,7 @@ function PushNotificationModal({
                   <span className="font-black text-xs text-slate-800">Nadador Aguas Abiertas</span>
                 </div>
                 <p className="text-[10.5px] text-slate-500 leading-tight">
-                  Avisos de <strong>Mar Balsa</strong> (&le; 0.30m) y <strong>Ventana de Oro</strong>. Alerta de mar picado.
+                  Avisos de <strong>Mar Balsa</strong> (&le; 0.25m), <strong>Ventana de Oro</strong> y cambios de última hora a 5 días.
                 </p>
               </button>
 
@@ -2246,13 +2278,13 @@ function PushNotificationModal({
                   <span className="font-black text-xs text-slate-800">Surf / SUP / Tablón</span>
                 </div>
                 <p className="text-[10.5px] text-slate-500 leading-tight">
-                  Avisos de <strong>Swell de Levante</strong> y olas surfeables locales en Málaga (&ge; 0.40m a 0.85m).
+                  Radar dual de <strong>Levante y Poniente/SO</strong> con olas surfeables en Málaga (&ge; 0.45m, Tp &ge; 4.8s).
                 </p>
               </button>
             </div>
           </div>
 
-          {/* Selector de Playa */}
+          {/* Selector de Playa (Orden Geográfico Oficial Hito 52.3/52.4) */}
           <div>
             <label className="block text-xs font-black uppercase tracking-wider text-slate-500 mb-2">
               2. Playa de seguimiento preferida:
@@ -2264,13 +2296,13 @@ function PushNotificationModal({
                 className="w-full bg-slate-50 border border-slate-200 rounded-2xl px-3.5 py-2.5 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
               >
                 <option value="todas">🌊 Toda la Bahía de Málaga (Recomendado)</option>
-                <option value="misericordia">🏖️ La Misericordia (Málaga Oeste)</option>
-                <option value="malagueta">🏖️ La Malagueta (Málaga Centro / Puerto)</option>
-                <option value="pedregalejo">🏖️ Pedregalejo / El Palo</option>
-                <option value="los_alamos">🏖️ Los Álamos (Torremolinos)</option>
-                <option value="bajondillo">🏖️ El Bajondillo (Torremolinos)</option>
+                <option value="misericordia">🏖️ La Misericordia</option>
+                <option value="malagueta">🏖️ La Malagueta</option>
+                <option value="pedregalejo">🏖️ Pedregalejo</option>
                 <option value="cala_del_moral">🏖️ La Cala del Moral</option>
                 <option value="rincon_victoria">🏖️ Rincón de la Victoria</option>
+                <option value="los_alamos">🏖️ Los Álamos</option>
+                <option value="bajondillo">🏖️ El Bajondillo</option>
               </select>
             </div>
           </div>
@@ -2292,13 +2324,23 @@ function PushNotificationModal({
                 ) : (
                   <>
                     <BellRing size={16} />
-                    <span>Activar Alertas a 72h Gratis</span>
+                    <span>Activar Alertas a 5 Días Gratis</span>
                   </>
                 )}
               </button>
             ) : (
               <div className="flex-1 flex flex-col gap-2">
                 <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSubscribe}
+                    disabled={loading || testLoading}
+                    className="w-full py-2.5 px-3 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-2xl font-bold text-xs flex items-center justify-center space-x-1.5 transition-all shadow-sm disabled:opacity-50"
+                    title="Guarda tu nuevo perfil (Nadador/Surf) o playa preferida en el servidor"
+                  >
+                    {loading ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                    <span>💾 Guardar Perfil y Playa Preferida</span>
+                  </button>
                   <button
                     type="button"
                     onClick={handleSendRealCloudPushTest}
@@ -2360,6 +2402,461 @@ function PushNotificationModal({
   );
 }
 
+/**
+ * MODAL DE RESUMEN DE OPORTUNIDADES A 5 DÍAS — "OPCIÓN C INTELIGENTE" (Hito 52.4)
+ * - Se abre al pulsar una notificación Push (?alerta=5d&perfil=...&playa=...) o desde el modal de Alertas.
+ * - Prioridad 1: Foto oficial de las 7 playas desde Google Sheets (ESTADO_OPORTUNIDADES_5D).
+ * - Prioridad 2: Vista previa en vivo calculada desde beachData de la playa activa si aún no hay foto en la nube.
+ */
+function Opportunities5dModal({
+  isOpen,
+  onClose,
+  cloudOportunidades5d,
+  beachData,
+  selectedBeach,
+  initialProfile = 'nadador',
+  initialBeach = 'todas',
+  onJumpToBeachDay,
+  onOpenPushConfig
+}) {
+  const [activeProfile, setActiveProfile] = useState(initialProfile || 'nadador');
+  const [activeBeach, setActiveBeach] = useState(initialBeach || 'todas');
+
+  useEffect(() => {
+    if (isOpen) {
+      if (initialProfile) setActiveProfile(initialProfile);
+      if (initialBeach) setActiveBeach(initialBeach);
+    }
+  }, [isOpen, initialProfile, initialBeach]);
+
+  const PLAYA_OPTIONS = [
+    { key: 'todas', label: '🌊 Toda la Bahía de Málaga' },
+    { key: 'misericordia', label: '🏖️ La Misericordia' },
+    { key: 'malagueta', label: '🏖️ La Malagueta' },
+    { key: 'pedregalejo', label: '🏖️ Pedregalejo' },
+    { key: 'cala_del_moral', label: '🏖️ La Cala del Moral' },
+    { key: 'rincon_victoria', label: '🏖️ Rincón de la Victoria' },
+    { key: 'los_alamos', label: '🏖️ Los Álamos' },
+    { key: 'bajondillo', label: '🏖️ El Bajondillo' }
+  ];
+
+  const resolvedData = useMemo(() => {
+    const todayIso = getIsoDateString(new Date());
+    const groupKey = `${activeProfile}|${activeBeach}`;
+    const cloudGroup = cloudOportunidades5d?.grupos?.[groupKey] || null;
+    if (cloudGroup && Array.isArray(cloudGroup.oportunidades)) {
+      // Hito 52.4b: Descartar fechas pasadas si la foto es de ayer y recalcular mejorDia si hace falta
+      const validOpps = cloudGroup.oportunidades.filter(o => !o?.dateStr || String(o.dateStr).substring(0, 10) >= todayIso);
+      let validBest = (cloudGroup.mejorDia && (!cloudGroup.mejorDia.dateStr || String(cloudGroup.mejorDia.dateStr).substring(0, 10) >= todayIso))
+        ? cloudGroup.mejorDia
+        : null;
+      if (!validBest && validOpps.length > 0) {
+        validOpps.forEach(o => {
+          if (!validBest || o.score > validBest.score || (o.score === validBest.score && String(o.dateStr) < String(validBest.dateStr))) {
+            validBest = o;
+          }
+        });
+      }
+      return {
+        source: 'cloud',
+        actualizado: cloudGroup.actualizado || cloudOportunidades5d?.actualizado || null,
+        mejorDia: validBest,
+        oportunidades: validOpps
+      };
+    }
+
+    // Fallback en vivo desde beachData (para que el modal nunca salga vacío antes del primer cron de las 20:00h)
+    const localOpps = [];
+    if (Array.isArray(beachData) && beachData.length > 0) {
+      const futureDays = beachData.filter(d => d && Number(d.offset) >= 1);
+      const bName = BEACHES[selectedBeach]?.name || selectedBeach;
+      const fmtH = (h) => `${String(Math.max(0, Math.min(23, h))).padStart(2, '0')}:00`;
+
+      futureDays.forEach(day => {
+        const hrs = (day.hourly || []).map(h => {
+          const hourNum = parseInt(String(h.time || '0').split(':')[0], 10);
+          return {
+            hour: isNaN(hourNum) ? 0 : hourNum,
+            wave: Number(h.swellH || 0),
+            tp: Number(h.period || 0),
+            dirOla: h.swellDir !== null && h.swellDir !== undefined ? Number(h.swellDir) : 0,
+            windKn: h.windS === '-' ? 6 : Number(h.windS || 0)
+          };
+        }).filter(h => h.hour >= 7 && h.hour <= 19);
+
+        if (hrs.length === 0) return;
+
+        if (activeProfile === 'nadador') {
+          let curRun = [], bestRun = [];
+          hrs.forEach(h => {
+            if (h.wave <= 0.25 && h.windKn <= 8.5) {
+              if (curRun.length === 0 || h.hour === curRun[curRun.length - 1].hour + 1) curRun.push(h);
+              else { if (curRun.length > bestRun.length) bestRun = [...curRun]; curRun = [h]; }
+            } else if (curRun.length > 0) {
+              if (curRun.length > bestRun.length) bestRun = [...curRun]; curRun = [];
+            }
+          });
+          if (curRun.length > bestRun.length) bestRun = [...curRun];
+          const avgWAll = hrs.reduce((s, x) => s + x.wave, 0) / hrs.length;
+          const minWAll = Math.min(...hrs.map(x => x.wave));
+          const avgWnAll = hrs.reduce((s, x) => s + x.windKn, 0) / hrs.length;
+          if (bestRun.length >= 2 || (minWAll <= 0.20 && avgWAll <= 0.25 && avgWnAll <= 9.0)) {
+            const run = bestRun.length >= 2 ? bestRun : hrs.filter(x => x.hour >= 8 && x.hour <= 13);
+            const useRun = run.length > 0 ? run : hrs;
+            const avgW = useRun.reduce((s, x) => s + x.wave, 0) / useRun.length;
+            const avgWn = useRun.reduce((s, x) => s + x.windKn, 0) / useRun.length;
+            const startH = useRun[0].hour;
+            const endH = Math.min(20, useRun[useRun.length - 1].hour + 1);
+            const rawScore = 54 + Math.max(0, (0.28 - avgW) * 115) + Math.max(0, (9.5 - avgWn) * 2.2) + Math.min(10, Math.max(0, useRun.length - 2) * 3) + (startH <= 11 ? 5 : 0);
+            const score = Math.max(45, Math.min(100, Math.round(rawScore)));
+            localOpps.push({
+              offset: day.offset,
+              dateStr: day.isoDate,
+              diaNombre: (day.dayLabel || '').split(',')[0] || `Día +${day.offset}`,
+              dayLabel: day.dayLabel || `Día +${day.offset}`,
+              playa: selectedBeach,
+              playaName: bName,
+              score,
+              rating: score >= 85 ? 'Excelente' : (score >= 70 ? 'Muy buena' : 'Favorable'),
+              startHour: startH,
+              endHour: endH,
+              franja: `${fmtH(startH)}-${fmtH(endH)}`,
+              wave: Number(avgW.toFixed(2)),
+              avgWind: Number(avgWn.toFixed(1)),
+              waterTemp: day.temps?.water || 18
+            });
+          }
+        } else {
+          let curRun = [], bestRun = [];
+          hrs.forEach(h => {
+            const isLev = h.dirOla >= 60 && h.dirOla <= 140;
+            const isPon = h.dirOla >= 190 && h.dirOla <= 260;
+            if (h.wave >= 0.45 && h.tp >= 4.8 && (isLev || isPon)) {
+              const tagged = { ...h, swellTipo: isLev ? 'Levante' : 'Poniente/SO' };
+              if (curRun.length === 0 || h.hour === curRun[curRun.length - 1].hour + 1) curRun.push(tagged);
+              else { if (curRun.length > bestRun.length) bestRun = [...curRun]; curRun = [tagged]; }
+            } else if (curRun.length > 0) {
+              if (curRun.length > bestRun.length) bestRun = [...curRun]; curRun = [];
+            }
+          });
+          if (curRun.length > bestRun.length) bestRun = [...curRun];
+          if (bestRun.length > 0) {
+            const maxW = Math.max(...bestRun.map(x => x.wave));
+            const maxTp = Math.max(...bestRun.map(x => x.tp));
+            const avgWn = bestRun.reduce((s, x) => s + x.windKn, 0) / bestRun.length;
+            const levC = bestRun.filter(x => x.swellTipo === 'Levante').length;
+            const swellTipo = levC >= (bestRun.length - levC) ? 'Levante' : 'Poniente/SO';
+            const startH = bestRun[0].hour;
+            const endH = Math.min(20, bestRun[bestRun.length - 1].hour + 1);
+            const score = Math.max(45, Math.min(100, Math.round(50 + Math.min(28, Math.max(0, maxW - 0.40) * 35) + Math.min(18, Math.max(0, maxTp - 4.5) * 4.5) + Math.min(8, Math.max(0, bestRun.length - 1) * 2.5))));
+            localOpps.push({
+              offset: day.offset,
+              dateStr: day.isoDate,
+              diaNombre: (day.dayLabel || '').split(',')[0] || `Día +${day.offset}`,
+              dayLabel: day.dayLabel || `Día +${day.offset}`,
+              playa: selectedBeach,
+              playaName: bName,
+              score,
+              rating: score >= 84 ? 'Potente' : (score >= 68 ? 'Buena' : 'Surfeable'),
+              startHour: startH,
+              endHour: endH,
+              franja: `${fmtH(startH)}-${fmtH(endH)}`,
+              wave: Number(maxW.toFixed(2)),
+              maxWave: Number(maxW.toFixed(2)),
+              maxTp: Number(maxTp.toFixed(1)),
+              avgWind: Number(avgWn.toFixed(1)),
+              waterTemp: day.temps?.water || 18,
+              swellTipo
+            });
+          }
+        }
+      });
+    }
+
+    let bestLocal = null;
+    localOpps.forEach(o => {
+      if (!bestLocal || o.score > bestLocal.score || (o.score === bestLocal.score && o.offset < bestLocal.offset)) {
+        bestLocal = o;
+      }
+    });
+
+    return {
+      source: 'local',
+      actualizado: null,
+      mejorDia: bestLocal,
+      oportunidades: localOpps
+    };
+  }, [activeProfile, activeBeach, cloudOportunidades5d, beachData, selectedBeach]);
+
+  if (!isOpen) return null;
+
+  const isSurf = activeProfile === 'surfero';
+  const { source, actualizado, mejorDia, oportunidades } = resolvedData;
+
+  const formatShortDate = (iso) => {
+    if (!iso || iso.length < 10) return '';
+    const [y, m, d] = iso.substring(0, 10).split('-');
+    return `${d}/${m}`;
+  };
+
+  // Hito 52.4b: Calcula «Hoy / Mañana / día» en vivo contra la fecha actual (evita mostrar «Mañana» en fotos de ayer noche)
+  const getDynamicDayHeading = (opp) => {
+    const iso = String(opp?.dateStr || '').substring(0, 10);
+    if (iso.length === 10) {
+      const nowD = new Date();
+      const todayIso = getIsoDateString(nowD);
+      const tomD = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate() + 1);
+      const tomorrowIso = getIsoDateString(tomD);
+      if (iso === todayIso) return 'Hoy';
+      if (iso === tomorrowIso) return 'Mañana';
+    }
+    return opp?.diaNombre || 'Próximo día';
+  };
+
+  const getRatingBadgeCls = (rating) => {
+    if (rating === 'Excelente' || rating === 'Potente') return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+    if (rating === 'Muy buena' || rating === 'Buena') return 'bg-sky-100 text-sky-800 border-sky-200';
+    return 'bg-amber-100 text-amber-800 border-amber-200';
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
+      onClick={onClose}
+    >
+      <div
+        className="relative w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[88vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Cabecera */}
+        <div className={`p-5 text-white bg-gradient-to-r ${isSurf ? 'from-indigo-600 via-violet-600 to-cyan-600' : 'from-sky-600 via-blue-600 to-indigo-600'}`}>
+          <button
+            type="button"
+            onClick={onClose}
+            className="absolute top-4 right-4 p-2 text-white/80 hover:text-white rounded-full hover:bg-white/10 transition-colors"
+            aria-label="Cerrar resumen"
+          >
+            <X size={20} />
+          </button>
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 bg-white/20 rounded-2xl backdrop-blur-md text-xl">
+              {isSurf ? '🏄‍♂️' : '🔭'}
+            </div>
+            <div>
+              <h2 className="text-lg font-black tracking-tight">Radar de Oportunidades · 5 Días</h2>
+              <p className="text-[11px] text-blue-100 font-medium">
+                {source === 'cloud'
+                  ? `Foto oficial de las 7 playas · Actualizado ${actualizado ? actualizado.substring(0, 16) : 'hoy'}`
+                  : `Vista previa en vivo (${BEACHES[selectedBeach]?.name || selectedBeach}) · Radar completo a las 20:00h`}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Filtros Perfil + Playa */}
+        <div className="px-5 pt-4 pb-3 bg-slate-50 border-b border-slate-200/80 space-y-2.5">
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveProfile('nadador')}
+              className={`py-2 px-3 rounded-xl text-xs font-black border transition-all flex items-center justify-center gap-1.5 ${
+                !isSurf
+                  ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              <span>🏊‍♂️</span>
+              <span>Nadador</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveProfile('surfero')}
+              className={`py-2 px-3 rounded-xl text-xs font-black border transition-all flex items-center justify-center gap-1.5 ${
+                isSurf
+                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+              }`}
+            >
+              <span>🏄‍♂️</span>
+              <span>Surf (Levante + Poniente)</span>
+            </button>
+          </div>
+          <select
+            value={activeBeach}
+            onChange={(e) => setActiveBeach(e.target.value)}
+            className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+          >
+            {PLAYA_OPTIONS.map(opt => (
+              <option key={opt.key} value={opt.key}>{opt.label}</option>
+            ))}
+          </select>
+        </div>
+
+        {/* Cuerpo scrollable */}
+        <div className="p-5 space-y-4 overflow-y-auto flex-1">
+          {source === 'local' && activeBeach === 'todas' && (
+            <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200/80 text-[11px] text-amber-900 flex items-start gap-2">
+              <Info size={15} className="shrink-0 mt-0.5 text-amber-600" />
+              <span>
+                Mostrando vista previa local de <strong>{BEACHES[selectedBeach]?.name || selectedBeach}</strong>. El ranking automático comparando las <strong>7 playas de la Bahía</strong> aparecerá aquí tras la próxima sincronización nocturna de las 20:00h.
+              </span>
+            </div>
+          )}
+
+          {/* Tarjeta destacada: Mejor Día */}
+          {mejorDia ? (
+            <div className={`p-4 rounded-2xl border-2 shadow-sm ${isSurf ? 'bg-indigo-50/70 border-indigo-200' : 'bg-emerald-50/70 border-emerald-200'}`}>
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full ${isSurf ? 'bg-indigo-600 text-white' : 'bg-emerald-600 text-white'}`}>
+                  ⭐ Mejor día en 5 días
+                </span>
+                <span className={`text-[11px] font-black px-2 py-0.5 rounded-full border ${getRatingBadgeCls(mejorDia.rating)}`}>
+                  {mejorDia.rating} · {mejorDia.score}/100
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2.5">
+                <h3 className="text-base font-black text-slate-900 capitalize">
+                  {mejorDia.diaNombre} {formatShortDate(mejorDia.dateStr)} · {mejorDia.playaName}
+                </h3>
+                <span className="text-xs font-extrabold text-slate-700 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
+                  🕒 {mejorDia.franja}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 text-center mb-3">
+                <div className="bg-white/90 p-2 rounded-xl border border-slate-200/70">
+                  <span className="text-[9.5px] font-bold text-slate-400 uppercase block">Ola orilla</span>
+                  <strong className="text-xs font-black text-slate-800">{Number(mejorDia.maxWave || mejorDia.wave).toFixed(2)} m</strong>
+                </div>
+                <div className="bg-white/90 p-2 rounded-xl border border-slate-200/70">
+                  <span className="text-[9.5px] font-bold text-slate-400 uppercase block">{isSurf ? 'Periodo / Swell' : 'Viento medio'}</span>
+                  <strong className="text-xs font-black text-slate-800">
+                    {isSurf ? `${mejorDia.maxTp}s · ${mejorDia.swellTipo || 'Swell'}` : `${mejorDia.avgWind} kt`}
+                  </strong>
+                </div>
+                <div className="bg-white/90 p-2 rounded-xl border border-slate-200/70">
+                  <span className="text-[9.5px] font-bold text-slate-400 uppercase block">Agua aprox.</span>
+                  <strong className="text-xs font-black text-slate-800">{mejorDia.waterTemp}°C</strong>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onJumpToBeachDay && onJumpToBeachDay(mejorDia.playa, mejorDia.dateStr, mejorDia.offset)}
+                className={`w-full py-2.5 px-4 rounded-xl text-xs font-black text-white shadow-sm flex items-center justify-center gap-1.5 transition-all ${
+                  isSurf ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                }`}
+              >
+                <span>Ir a {mejorDia.playaName} ({mejorDia.diaNombre})</span>
+                <ArrowUpRight size={15} />
+              </button>
+            </div>
+          ) : (
+            <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-2">
+              <div className="text-3xl">{isSurf ? '🌊' : '🌬️'}</div>
+              <h3 className="text-sm font-black text-slate-800">Sin ventanas óptimas en los próximos 5 días</h3>
+              <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                {isSurf
+                  ? 'No se detecta entrada limpia de Levante ni Poniente/SO (≥ 0.45m y Tp ≥ 4.8s). Te avisaremos en cuanto aparezca una marejada.'
+                  : 'Se espera algo de oleaje o viento en los próximos 5 días. Con las alertas activadas te avisaremos al instante en cuanto entre calma.'}
+              </p>
+            </div>
+          )}
+
+          {/* Lista completa de oportunidades 5D */}
+          {oportunidades.length > 0 && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h4 className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                  Días favorables detectados ({oportunidades.length})
+                </h4>
+                <span className="text-[10px] text-slate-400 font-medium">Orden cronológico (+1 a +5 días)</span>
+              </div>
+
+              {oportunidades.map((opp, idx) => (
+                <div
+                  key={`${opp.dateStr}-${opp.playa}-${idx}`}
+                  className="p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-blue-300 transition-colors flex flex-col gap-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-black text-slate-900 capitalize">
+                          {getDynamicDayHeading(opp)} {formatShortDate(opp.dateStr)}
+                        </span>
+                        <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100">
+                          {opp.playaName}
+                        </span>
+                        {opp.offset === 5 && (
+                          <span className="text-[9.5px] font-bold text-violet-700 bg-violet-50 px-1.5 py-0.5 rounded border border-violet-200">
+                            +5d radar
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-600 mt-0.5">
+                        🕒 <strong>{opp.franja}</strong> · 🌊 {Number(opp.maxWave || opp.wave).toFixed(2)}m · {isSurf ? `⏱️ ${opp.maxTp}s (${opp.swellTipo})` : `💨 ${opp.avgWind} kt`}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${getRatingBadgeCls(opp.rating)}`}>
+                        {opp.score}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onJumpToBeachDay && onJumpToBeachDay(opp.playa, opp.dateStr, opp.offset)}
+                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-700 transition-colors"
+                        title="Abrir esta playa y día en la previsión"
+                      >
+                        <ArrowUpRight size={15} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {Array.isArray(opp.alternativas) && opp.alternativas.length > 0 && (
+                    <div className="text-[10px] text-slate-500 pt-1.5 border-t border-slate-100 flex flex-wrap gap-1.5 items-center">
+                      <span className="font-bold text-slate-400">Otras buenas playas:</span>
+                      {opp.alternativas.map((alt, aIdx) => (
+                        <button
+                          key={`${alt.playa}-${aIdx}`}
+                          type="button"
+                          onClick={() => onJumpToBeachDay && onJumpToBeachDay(alt.playa, opp.dateStr, opp.offset)}
+                          className="px-2 py-0.5 rounded-md bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 text-slate-700 font-semibold transition-colors"
+                        >
+                          {alt.playaName} ({Number(alt.wave).toFixed(2)}m)
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Pie del modal */}
+        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => { onClose(); onOpenPushConfig && onOpenPushConfig(); }}
+            className="text-xs font-bold text-blue-700 hover:text-blue-800 flex items-center gap-1.5"
+          >
+            <BellRing size={14} />
+            <span>Configurar Alertas 5d</span>
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-1.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold transition-colors"
+          >
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [selectedBeach, setSelectedBeach] = useState(() => {
     try {
@@ -2409,9 +2906,40 @@ export default function App() {
   const [latestBuoySource, setLatestBuoySource] = useState(null);
   const [showPuertosIframe, setShowPuertosIframe] = useState(false);
   const [isPushModalOpen, setIsPushModalOpen] = useState(false);
+  // Hito 52.4: Modal de Resumen de Oportunidades 5 Días (Opción C Inteligente) + deep-link desde Push
+  const [isOpportunitiesModalOpen, setIsOpportunitiesModalOpen] = useState(false);
+  const [oppModalProfile, setOppModalProfile] = useState(() => {
+    try { return localStorage.getItem('openwater_push_profile') || 'nadador'; } catch (e) { return 'nadador'; }
+  });
+  const [oppModalBeach, setOppModalBeach] = useState(() => {
+    try { return localStorage.getItem('openwater_push_beach') || 'todas'; } catch (e) { return 'todas'; }
+  });
+  const [cloudOportunidades5d, setCloudOportunidades5d] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('openwater_oportunidades_5d') || 'null');
+    } catch (e) { return null; }
+  });
   const [portusRealData, setPortusRealData] = useState(null);
   // Hito 52.1: Telemetría directa en vivo desde Vercel Edge Proxy (/api/puertos-proxy?mode=latest) con AirTemp 4505
   const [livePuertosData, setLivePuertosData] = useState(null);
+
+  // DEEP-LINK DESDE NOTIFICACIÓN PUSH (?alerta=5d&perfil=nadador&playa=todas) (Hito 52.4)
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search || '');
+      const alertaParam = params.get('alerta');
+      if (alertaParam === '5d' || alertaParam === '72h') {
+        const pParam = (params.get('perfil') || '').toLowerCase();
+        const bParam = (params.get('playa') || '').toLowerCase();
+        if (pParam === 'surfero' || pParam === 'nadador') setOppModalProfile(pParam);
+        if (bParam === 'todas' || BEACHES[bParam]) setOppModalBeach(bParam);
+        setIsOpportunitiesModalOpen(true);
+        if (window.history && typeof window.history.replaceState === 'function') {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+      }
+    } catch (e) {}
+  }, []);
 
   // REGISTRO DE SERVICE WORKER PARA NOTIFICACIONES WEB PUSH (Hito 44)
   useEffect(() => {
@@ -4737,6 +5265,12 @@ export default function App() {
           try { localStorage.setItem('openwater_report_stats', JSON.stringify(incomingReportStats)); } catch(e) {}
         }
 
+        const incomingOpps5d = (json && json.oportunidades_5d) || null;
+        if (incomingOpps5d && typeof incomingOpps5d === 'object') {
+          setCloudOportunidades5d(incomingOpps5d);
+          try { localStorage.setItem('openwater_oportunidades_5d', JSON.stringify(incomingOpps5d)); } catch(e) {}
+        }
+
         const incomingCalibSectores = (json && json.calibracion_sectores) || null;
         if (incomingCalibSectores && typeof incomingCalibSectores === 'object' && Object.keys(incomingCalibSectores).length > 0) {
           setCloudCalibracionSectores(incomingCalibSectores);
@@ -5619,10 +6153,10 @@ export default function App() {
               type="button"
               onClick={() => setIsPushModalOpen(true)}
               className="shrink-0 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold py-2.5 px-3 md:px-4 rounded-xl transition-colors border border-blue-200 flex items-center justify-center gap-2 shadow-sm"
-              title="Alertas Web Push a 72 Horas"
+              title="Alertas Inteligentes Web Push a 5 Días"
             >
               <BellRing size={18} className="text-blue-600 animate-pulse" />
-              <span className="hidden sm:inline">Alertas 72h</span>
+              <span className="hidden sm:inline">Alertas 5d</span>
             </button>
 
             <button 
@@ -6130,33 +6664,31 @@ export default function App() {
                         </strong>
                       </div>
 
-                      {/* Viento y Temp. Aire Real en Dique de Levante Sur (Meteo 4505 - Hito 52.1) */}
-                      <div className="col-span-2 bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/70 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="p-1.5 rounded-lg bg-slate-900 border border-cyan-800/60 shrink-0">
-                            <Wind size={14} className="text-cyan-400" />
+                      {/* Viento y Temp. Aire Real en Dique de Levante Sur (Meteo 4505 - Hito 52.1 / 52.4 sin recorte) */}
+                      <div className="col-span-2 bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/70 flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Wind size={13} className="text-cyan-400 shrink-0" />
+                            <span className="text-[8.5px] font-bold text-slate-400 uppercase tracking-wide">Viento y Aire · Dique Levante</span>
                           </div>
-                          <div className="truncate">
-                            <span className="text-[8.5px] font-bold text-slate-400 uppercase block">Viento y Aire · Dique Levante</span>
-                            <strong className="text-xs font-black text-cyan-300 block truncate">
-                              {activeBuoyReading && activeBuoyReading.vientoNudos !== null
-                                ? `${activeBuoyReading.vientoNudos} kts (${activeBuoyReading.vientoMs ? activeBuoyReading.vientoMs : Math.round(activeBuoyReading.vientoNudos / 1.944 * 10)/10} m/s)`
-                                : '—'}
-                              {activeBuoyReading && activeBuoyReading.dirViento !== null && activeBuoyReading.dirViento !== undefined
-                                ? ` · ${getWindDirection(Number(activeBuoyReading.dirViento))} (${Math.round(Number(activeBuoyReading.dirViento))}°)`
-                                : ''}
-                            </strong>
-                          </div>
+                          <span className="text-[8.5px] font-bold text-cyan-200 bg-cyan-950/80 px-2 py-0.5 rounded-md border border-cyan-800/60 shrink-0">
+                            Meteo 4505
+                          </span>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <strong className="text-xs font-black text-cyan-300 leading-snug">
+                            {activeBuoyReading && activeBuoyReading.vientoNudos !== null
+                              ? `${activeBuoyReading.vientoNudos} kts (${activeBuoyReading.vientoMs ? activeBuoyReading.vientoMs : Math.round(activeBuoyReading.vientoNudos / 1.944 * 10)/10} m/s)`
+                              : '—'}
+                            {activeBuoyReading && activeBuoyReading.dirViento !== null && activeBuoyReading.dirViento !== undefined
+                              ? ` · ${getWindDirection(Number(activeBuoyReading.dirViento))} (${Math.round(Number(activeBuoyReading.dirViento))}°)`
+                              : ''}
+                          </strong>
                           {activeBuoyReading && activeBuoyReading.tempAire !== null && (
-                            <span className="text-xs font-black text-amber-300 bg-amber-950/70 px-2 py-0.5 rounded-md border border-amber-700/60" title="Temperatura real del aire in situ (Estación 4505)">
+                            <span className="text-xs font-black text-amber-300 bg-amber-950/70 px-2 py-0.5 rounded-md border border-amber-700/60 shrink-0" title="Temperatura real del aire in situ (Estación 4505)">
                               🌡️ {activeBuoyReading.tempAire.toFixed(1)}°C
                             </span>
                           )}
-                          <span className="text-[8.5px] font-bold text-cyan-200 bg-cyan-950/80 px-2 py-0.5 rounded-md border border-cyan-800/60">
-                            Meteo 4505
-                          </span>
                         </div>
                       </div>
                     </div>
@@ -7645,11 +8177,45 @@ export default function App() {
 
       </div>
 
-      {/* MODAL DE NOTIFICACIONES WEB PUSH A 72H (HITO 44) */}
+      {/* MODAL DE NOTIFICACIONES WEB PUSH A 5 DÍAS (HITO 52.4) */}
       <PushNotificationModal
         isOpen={isPushModalOpen}
         onClose={() => setIsPushModalOpen(false)}
         currentBeach={selectedBeach}
+        onOpenOpportunities={(prefProfile, prefBeach) => {
+          if (prefProfile) setOppModalProfile(prefProfile);
+          if (prefBeach) setOppModalBeach(prefBeach);
+          setIsPushModalOpen(false);
+          setIsOpportunitiesModalOpen(true);
+        }}
+      />
+
+      {/* MODAL DE RESUMEN DE OPORTUNIDADES A 5 DÍAS (HITO 52.4 - OPCIÓN C INTELIGENTE) */}
+      <Opportunities5dModal
+        isOpen={isOpportunitiesModalOpen}
+        onClose={() => setIsOpportunitiesModalOpen(false)}
+        cloudOportunidades5d={cloudOportunidades5d}
+        beachData={beachData}
+        selectedBeach={selectedBeach}
+        initialProfile={oppModalProfile}
+        initialBeach={oppModalBeach}
+        onOpenPushConfig={() => setIsPushModalOpen(true)}
+        onJumpToBeachDay={(playaKey, dateStr, offset) => {
+          if (playaKey && BEACHES[playaKey] && playaKey !== selectedBeach) {
+            handleSelectBeach(playaKey);
+          }
+          if (Array.isArray(beachData) && beachData.length > 0) {
+            const matchIdx = dateStr ? beachData.findIndex(d => d && d.isoDate === dateStr) : -1;
+            if (matchIdx !== -1) {
+              handleDayChange(matchIdx);
+            } else if (offset !== undefined && offset !== null) {
+              const clamped = Math.max(1, Math.min(beachData.length - 1, Number(offset) + 1));
+              handleDayChange(clamped);
+            }
+          }
+          setIsOpportunitiesModalOpen(false);
+          setActiveTab('forecast');
+        }}
       />
 
       {isModalOpen && (
