@@ -46,13 +46,13 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 52.4 - Push Inteligente 5 Días "Opción C" + Resumen Oportunidades)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 52.4b - Push Inteligente 5 Días Alineado 100% con App)
 const APP_BUILD_INFO = {
-  version: "v9.4.52-4",
+  version: "v9.4.52-4b",
   hito: "HITO_52_4",
   nombreHito: "Push Inteligente 5 Días (Opción C) + Resumen Oportunidades",
   rama: "MEJORAS",
-  fechaBuild: "2026-12-07"
+  fechaBuild: "2026-12-09"
 };
 
 const APPS_SCRIPT_WEBHOOK = "https://script.google.com/macros/s/AKfycbxj05C1DArK4ZQyQ16NNXlLnCWVbPdpLMz4TUOXhyA-6IEpALmofqfRzQ3fR7oJBsgd/exec";
@@ -2441,14 +2441,27 @@ function Opportunities5dModal({
   ];
 
   const resolvedData = useMemo(() => {
+    const todayIso = getIsoDateString(new Date());
     const groupKey = `${activeProfile}|${activeBeach}`;
     const cloudGroup = cloudOportunidades5d?.grupos?.[groupKey] || null;
     if (cloudGroup && Array.isArray(cloudGroup.oportunidades)) {
+      // Hito 52.4b: Descartar fechas pasadas si la foto es de ayer y recalcular mejorDia si hace falta
+      const validOpps = cloudGroup.oportunidades.filter(o => !o?.dateStr || String(o.dateStr).substring(0, 10) >= todayIso);
+      let validBest = (cloudGroup.mejorDia && (!cloudGroup.mejorDia.dateStr || String(cloudGroup.mejorDia.dateStr).substring(0, 10) >= todayIso))
+        ? cloudGroup.mejorDia
+        : null;
+      if (!validBest && validOpps.length > 0) {
+        validOpps.forEach(o => {
+          if (!validBest || o.score > validBest.score || (o.score === validBest.score && String(o.dateStr) < String(validBest.dateStr))) {
+            validBest = o;
+          }
+        });
+      }
       return {
         source: 'cloud',
         actualizado: cloudGroup.actualizado || cloudOportunidades5d?.actualizado || null,
-        mejorDia: cloudGroup.mejorDia || null,
-        oportunidades: cloudGroup.oportunidades
+        mejorDia: validBest,
+        oportunidades: validOpps
       };
     }
 
@@ -2584,6 +2597,20 @@ function Opportunities5dModal({
     if (!iso || iso.length < 10) return '';
     const [y, m, d] = iso.substring(0, 10).split('-');
     return `${d}/${m}`;
+  };
+
+  // Hito 52.4b: Calcula «Hoy / Mañana / día» en vivo contra la fecha actual (evita mostrar «Mañana» en fotos de ayer noche)
+  const getDynamicDayHeading = (opp) => {
+    const iso = String(opp?.dateStr || '').substring(0, 10);
+    if (iso.length === 10) {
+      const nowD = new Date();
+      const todayIso = getIsoDateString(nowD);
+      const tomD = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate() + 1);
+      const tomorrowIso = getIsoDateString(tomD);
+      if (iso === todayIso) return 'Hoy';
+      if (iso === tomorrowIso) return 'Mañana';
+    }
+    return opp?.diaNombre || 'Próximo día';
   };
 
   const getRatingBadgeCls = (rating) => {
@@ -2756,7 +2783,7 @@ function Opportunities5dModal({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-xs font-black text-slate-900 capitalize">
-                          {opp.offset === 1 ? 'Mañana' : opp.diaNombre} {formatShortDate(opp.dateStr)}
+                          {getDynamicDayHeading(opp)} {formatShortDate(opp.dateStr)}
                         </span>
                         <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100">
                           {opp.playaName}
