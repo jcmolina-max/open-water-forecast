@@ -46,11 +46,11 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.6 - UX: Guía Neófito con Etiquetas + Píldoras (i) + Remate PC)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.7 - UX: Guía Local Completa con Acordeón e Índice Rápido)
 const APP_BUILD_INFO = {
-  version: "v9.4.53-6",
-  hito: "HITO_53_6",
-  nombreHito: "UX 53.6: Guía Neófito (Etiquetas + Píldoras (i)) + Remate PC",
+  version: "v9.4.53-7",
+  hito: "HITO_53_7",
+  nombreHito: "UX 53.7: Guía Local Completa (Acordeón + Índice Rápido)",
   rama: "MEJORAS",
   fechaBuild: "2026-12-13"
 };
@@ -3242,6 +3242,8 @@ export default function App() {
   const [errorDetails, setErrorDetails] = useState(null);
   const [isClimateDown, setIsClimateDown] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  // HITO 53.7: Secciones desplegables de la Guía Local (acordeón + índice rápido)
+  const [guideOpenSections, setGuideOpenSections] = useState(['semaforo']);
 
   // Estados para el Socorrista IA
   const [expertAdvice, setExpertAdvice] = useState("");
@@ -8861,290 +8863,626 @@ export default function App() {
         }}
       />
 
-      {isModalOpen && (
+      {isModalOpen && (() => {
+        const GUIDE_SECTIONS = [
+          { id: 'semaforo', short: 'Semáforo', num: '1', title: 'El Semáforo de Seguridad (Score 0 a 100)', icon: <Activity size={18} className="text-emerald-600 shrink-0" /> },
+          { id: 'vientos', short: 'Vientos', num: '2', title: 'Los 4 Vientos de Málaga y Reglas Locales', icon: <Wind size={18} className="text-sky-600 shrink-0" /> },
+          { id: 'visor', short: 'Visor y Deriva', num: '3', title: 'Visor Náutico, Deriva Lateral y Luz Solar', icon: <Compass size={18} className="text-indigo-600 shrink-0" /> },
+          { id: 'telemetria', short: 'Boya y Olas', num: '4', title: 'Telemetría Real (Boya 1514), Periodo y Energía (Kj)', icon: <Radio size={18} className="text-cyan-600 shrink-0" /> },
+          { id: 'calibracion', short: 'Calibración', num: '5', title: 'Calibración del Club, Reportes (1/5–5/5) y Coef. ×', icon: <Users size={18} className="text-emerald-600 shrink-0" /> },
+          { id: 'agua', short: 'Agua y Neopreno', num: '6', title: 'Temperatura del Agua, Termoclina y Neopreno', icon: <Thermometer size={18} className="text-blue-600 shrink-0" /> },
+          { id: 'mareas', short: 'Mareas', num: '7', title: 'Mareas en Málaga (y por qué salen metros negativos)', icon: <Waves size={18} className="text-blue-500 shrink-0" /> },
+          { id: 'riesgos', short: 'Taró y Riesgos', num: '8', title: 'Taró (Niebla), Tormentas (CAPE), Agua y Medusas', icon: <CloudFog size={18} className="text-amber-600 shrink-0" /> },
+          { id: 'extras', short: 'IA y Seguridad', num: '9', title: 'Socorrista Virtual IA, Alertas 5d y Seguridad Básica', icon: <ShieldCheck size={18} className="text-indigo-600 shrink-0" /> }
+        ];
+        const allIds = GUIDE_SECTIONS.map((s) => s.id);
+        const allOpen = guideOpenSections.length >= allIds.length;
+        const toggleSection = (id) => {
+          setGuideOpenSections((prev) =>
+            prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+          );
+        };
+        const jumpToSection = (id) => {
+          setGuideOpenSections((prev) => (prev.includes(id) ? prev : [...prev, id]));
+          setTimeout(() => {
+            const el = document.getElementById(`guia-sec-${id}`);
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 40);
+        };
+        const toggleAllSections = () => {
+          setGuideOpenSections(allOpen ? ['semaforo'] : allIds);
+        };
+
+        return (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm transition-opacity"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm transition-opacity"
           role="presentation"
           onClick={() => setIsModalOpen(false)}
         >
           <div
-            className="bg-white rounded-3xl shadow-2xl w-full max-w-4xl overflow-hidden relative flex flex-col max-h-[90vh] animate-in fade-in zoom-in duration-200"
+            className="bg-white rounded-3xl shadow-2xl w-full max-w-4xl overflow-hidden relative flex flex-col max-h-[92vh] animate-in fade-in zoom-in duration-200"
             role="dialog"
             aria-modal="true"
             aria-labelledby="guia-nadadores-titulo"
             onClick={(e) => e.stopPropagation()}
           >
-            
-            <div className="px-6 py-5 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 sticky top-0 z-10">
-              <div className="flex items-center gap-3">
-                <div className="bg-indigo-100 p-2 rounded-lg text-indigo-600">
-                  <BookOpen size={24} />
+            {/* Cabecera fija + Índice rápido clicable */}
+            <div className="px-5 sm:px-6 pt-4 sm:pt-5 pb-3.5 border-b border-slate-100 bg-slate-50/90 sticky top-0 z-10 space-y-3">
+              <div className="flex justify-between items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="bg-indigo-100 p-2 rounded-xl text-indigo-600 shrink-0">
+                    <BookOpen size={22} />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 id="guia-nadadores-titulo" className="text-base sm:text-lg font-extrabold text-slate-800 tracking-tight truncate">
+                      Guía Local para Nadadores
+                    </h3>
+                    <p className="text-[11px] sm:text-xs text-slate-500 font-medium">
+                      Cómo leer OpenWater Málaga · Pulsa un tema para desplegar
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h3 id="guia-nadadores-titulo" className="text-lg font-bold text-slate-800 tracking-tight">Guía Fácil para Nadadores</h3>
-                  <p className="text-xs text-slate-500 font-medium">Cómo leer OpenWater Tracker</p>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={toggleAllSections}
+                    className="text-[10px] sm:text-[11px] font-bold px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer"
+                  >
+                    {allOpen ? 'Contraer' : 'Abrir todo'}
+                  </button>
+                  <button 
+                    type="button"
+                    onClick={() => setIsModalOpen(false)}
+                    className="p-2 hover:bg-slate-200 rounded-full text-slate-500 transition-colors cursor-pointer"
+                    aria-label="Cerrar guía"
+                  >
+                    <X size={22} />
+                  </button>
                 </div>
               </div>
-              <button 
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="p-2 hover:bg-slate-200 rounded-full text-slate-500 transition-colors"
-                aria-label="Cerrar guía"
-              >
-                <X size={24} />
-              </button>
+
+              {/* Índice rápido en píldoras */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-thin">
+                {GUIDE_SECTIONS.map((sec) => {
+                  const isOpen = guideOpenSections.includes(sec.id);
+                  return (
+                    <button
+                      key={sec.id}
+                      type="button"
+                      onClick={() => jumpToSection(sec.id)}
+                      className={`shrink-0 text-[10.5px] font-bold px-2.5 py-1 rounded-full border transition-colors cursor-pointer ${
+                        isOpen
+                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200'
+                      }`}
+                    >
+                      {sec.num}. {sec.short}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="p-6 overflow-y-auto space-y-8">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-3.5">
               
-              <section>
-                <p className="text-slate-600 leading-relaxed text-sm md:text-base">
-                  Hemos pasado los datos satelitales y los sensores oceánicos en vivo por el <strong>"filtro de la experiencia local malagueña"</strong> para crear un predictor de aguas abiertas pensado por y para la costa de Málaga.
-                </p>
-              </section>
+              <p className="text-slate-600 leading-relaxed text-xs sm:text-sm bg-slate-50 border border-slate-100 rounded-2xl p-3.5">
+                Hemos pasado los datos satelitales, la <strong>Boya 1514 de Málaga</strong> y la estación <strong>Meteo 4505</strong> por el <strong>"filtro de la experiencia local malagueña"</strong> y los reportes reales del club. Usa el índice superior o toca cualquier apartado para profundizar.
+              </p>
 
-              {/* 0. EL SEMÁFORO DE SEGURIDAD (SCORE 0-100) */}
-              <section>
-                <h4 className="font-bold text-slate-800 text-lg mb-4 flex items-center gap-2 border-b pb-2">
-                  <Activity size={20} className="text-emerald-600"/> 1. El Semáforo de Seguridad (Score 0 a 100)
-                </h4>
-                <p className="text-sm text-slate-600 mb-4">
-                  El <strong>Score OpenWater</strong> evalúa instantáneamente el estado global de la playa combinando altura de ola, energía en Kj, fuerza del viento, corrientes, visibilidad y riesgo de tormenta:
-                </p>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="bg-emerald-50 p-3.5 rounded-2xl border border-emerald-200">
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <span className="text-xs font-black px-2 py-0.5 rounded-full bg-emerald-600 text-white">80 - 100</span>
-                      <strong className="text-xs font-bold text-emerald-900">🟢 Excelente / Óptimo</strong>
-                    </div>
-                    <p className="text-[11px] text-emerald-800 leading-snug">
-                      Mar apacible, balsa o rizado muy cómodo. Condiciones idóneas para cualquier nivel de natación.
+              {/* 1. EL SEMÁFORO DE SEGURIDAD (SCORE 0-100) */}
+              <section id="guia-sec-semaforo" className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => toggleSection('semaforo')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  aria-expanded={guideOpenSections.includes('semaforo')}
+                >
+                  <span className="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                    <Activity size={18} className="text-emerald-600 shrink-0" />
+                    <span>1. El Semáforo de Seguridad (Score 0 a 100)</span>
+                  </span>
+                  {guideOpenSections.includes('semaforo') ? <ChevronUp size={18} className="text-slate-400 shrink-0" /> : <ChevronDown size={18} className="text-slate-400 shrink-0" />}
+                </button>
+                {guideOpenSections.includes('semaforo') && (
+                  <div className="px-4 pb-4 pt-1 border-t border-slate-100 space-y-3">
+                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                      El <strong>Score OpenWater</strong> resume de un vistazo el estado de la playa combinando altura de ola calibrada en orilla, energía en Kj, fuerza y dirección del viento, deriva lateral, visibilidad (Taró) y riesgo de tormenta o lluvia reciente:
                     </p>
-                  </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                      <div className="bg-emerald-50 p-3.5 rounded-2xl border border-emerald-200">
+                        <div className="flex items-center gap-2 mb-1.5">
+                          <span className="text-xs font-black px-2 py-0.5 rounded-full bg-emerald-600 text-white">80 - 100</span>
+                          <strong className="text-xs font-bold text-emerald-900">🟢 Excelente / Óptimo</strong>
+                        </div>
+                        <p className="text-[11px] text-emerald-800 leading-snug">
+                          Mar apacible, balsa o rizado muy cómodo. Condiciones idóneas para cualquier nivel de natación.
+                        </p>
+                      </div>
 
-                  <div className="bg-amber-50 p-3.5 rounded-2xl border border-amber-200">
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <span className="text-xs font-black px-2 py-0.5 rounded-full bg-amber-600 text-white">60 - 79</span>
-                      <strong className="text-xs font-bold text-amber-900">🟡 Precaución / Técnico</strong>
+                      <div className="bg-amber-50 p-3.5 rounded-2xl border border-amber-200">
+                        <div className="flex items-center gap-2 mb-1.5">
+                          <span className="text-xs font-black px-2 py-0.5 rounded-full bg-amber-600 text-white">60 - 79</span>
+                          <strong className="text-xs font-bold text-amber-900">🟡 Precaución / Técnico</strong>
+                        </div>
+                        <p className="text-[11px] text-amber-800 leading-snug">
+                          Mar de fondo o brisa picada. Requiere buena técnica de respiración, atención a la deriva y experiencia previa.
+                        </p>
+                      </div>
+
+                      <div className="bg-rose-50 p-3.5 rounded-2xl border border-rose-200">
+                        <div className="flex items-center gap-2 mb-1.5">
+                          <span className="text-xs font-black px-2 py-0.5 rounded-full bg-rose-600 text-white">0 - 59</span>
+                          <strong className="text-xs font-bold text-rose-900">🔴 Riesgo Alto / Adverso</strong>
+                        </div>
+                        <p className="text-[11px] text-rose-800 leading-snug">
+                          Rompiente orillera fuerte, mar cruzado, rayos (CAPE), Taró espeso o agua sucia post-lluvia. Mejor buscar alternativa o piscina.
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-[11px] text-amber-800 leading-snug">
-                      Mar de fondo o brisa picada. Requiere buena técnica de respiración y atención a la deriva.
+                  </div>
+                )}
+              </section>
+
+              {/* 2. LOS 4 VIENTOS DE MÁLAGA Y REGLAS LOCALES */}
+              <section id="guia-sec-vientos" className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => toggleSection('vientos')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  aria-expanded={guideOpenSections.includes('vientos')}
+                >
+                  <span className="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                    <Wind size={18} className="text-sky-600 shrink-0" />
+                    <span>2. Los 4 Vientos de Málaga y Reglas Locales</span>
+                  </span>
+                  {guideOpenSections.includes('vientos') ? <ChevronUp size={18} className="text-slate-400 shrink-0" /> : <ChevronDown size={18} className="text-slate-400 shrink-0" />}
+                </button>
+                {guideOpenSections.includes('vientos') && (
+                  <div className="px-4 pb-4 pt-2 border-t border-slate-100 space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                      <div className="bg-rose-50/70 p-3.5 rounded-2xl border border-rose-200/80">
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <strong className="text-xs sm:text-sm font-black text-rose-900">🏔️ Terral (Norte / NO)</strong>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">De tierra a mar</span>
+                        </div>
+                        <p className="text-xs text-slate-700 leading-snug">
+                          <strong>La Trampa del Terral:</strong> deja la orilla como un plato de aceite, pero si sopla con fuerza te empuja mar adentro y puede enfriar el agua superficial. Nada siempre paralelo a la orilla.
+                        </p>
+                      </div>
+
+                      <div className="bg-indigo-50/70 p-3.5 rounded-2xl border border-indigo-200/80">
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <strong className="text-xs sm:text-sm font-black text-indigo-900">🌊 Levante (Este / SE)</strong>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">Trae mar de fondo</span>
+                        </div>
+                        <p className="text-xs text-slate-700 leading-snug">
+                          Levanta ola más larga con rompiente en orilla, genera deriva hacia el Oeste (Fuengirola) y, si es sostenido, suele arrastrar enjambres de medusas hacia las playas.
+                        </p>
+                      </div>
+
+                      <div className="bg-amber-50/70 p-3.5 rounded-2xl border border-amber-200/80">
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <strong className="text-xs sm:text-sm font-black text-amber-900">💨 Poniente (Oeste / SO)</strong>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Chop + agua fría</span>
+                        </div>
+                        <p className="text-xs text-slate-700 leading-snug">
+                          <strong>La "Lavadora" Térmica:</strong> suele arreciar a mediodía (&gt;12 kt) levantando mar picado incómodo para respirar, deriva hacia el Este (Rincón) y aflora agua fría de fondo.
+                        </p>
+                      </div>
+
+                      <div className="bg-purple-50/70 p-3.5 rounded-2xl border border-purple-200/80">
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <strong className="text-xs sm:text-sm font-black text-purple-900">⚓ Sur / Virazón Térmica</strong>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700">Frontal a costa</span>
+                        </div>
+                        <p className="text-xs text-slate-700 leading-snug">
+                          Entra de frente contra la bahía generando ola corta, desordenada e incómoda en la orilla, especialmente a partir de mediodía en meses cálidos.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="pt-1">
+                      <p className="text-[11px] font-extrabold uppercase tracking-wide text-slate-400 mb-2">
+                        🧠 Reglas locales del "Cerebro Malagueño"
+                      </p>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                        <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                          <h5 className="font-bold text-slate-800 text-xs mb-1">🌊 El "Magón" (Swell Limpio)</h5>
+                          <p className="text-[11px] text-slate-600 leading-snug">Ola tendida sin viento. Aunque ronde 0.5m, la app no castiga en exceso porque el mar de fondo ordenado se nada bien.</p>
+                        </div>
+                        <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                          <h5 className="font-bold text-slate-800 text-xs mb-1">🛡️ Efecto Embudo (Pedregalejo)</h5>
+                          <p className="text-[11px] text-slate-600 leading-snug">Con Levante &gt;0.30m, las bahías en U de Pedregalejo encajonan el oleaje aumentando el rebote y turbulencia en las bocanas.</p>
+                        </div>
+                        <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                          <h5 className="font-bold text-slate-800 text-xs mb-1">⚠️ Falsa Calma (Corriente Fondo)</h5>
+                          <p className="text-[11px] text-slate-600 leading-snug">Superficie aparentemente lisa pero con periodo largo (&gt;4.0s) empujando por abajo. La app detecta este desbalance para no bajar la guardia.</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              {/* 3. VISOR NÁUTICO, DERIVA LATERAL Y LUZ SOLAR */}
+              <section id="guia-sec-visor" className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => toggleSection('visor')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  aria-expanded={guideOpenSections.includes('visor')}
+                >
+                  <span className="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                    <Compass size={18} className="text-indigo-600 shrink-0" />
+                    <span>3. Visor Náutico, Deriva Lateral y Luz Solar</span>
+                  </span>
+                  {guideOpenSections.includes('visor') ? <ChevronUp size={18} className="text-slate-400 shrink-0" /> : <ChevronDown size={18} className="text-slate-400 shrink-0" />}
+                </button>
+                {guideOpenSections.includes('visor') && (
+                  <div className="px-4 pb-4 pt-2 border-t border-slate-100 space-y-3 text-xs sm:text-sm text-slate-600">
+                    <div className="bg-slate-900 text-slate-200 p-3.5 rounded-2xl border border-slate-700 space-y-2">
+                      <strong className="text-indigo-300 text-xs uppercase tracking-wide block">🧭 Qué ves en el mapa del Visor Náutico</strong>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11.5px] leading-snug">
+                        <p><strong className="text-amber-300">• Línea naranja discontinua:</strong> trazado real de la arena (<em>Eje Costa</em>). El <em>Frente Marino</em> indica hacia dónde mira la playa a mar abierto.</p>
+                        <p><strong className="text-sky-300">• Punto azul con halo blanco:</strong> tu punto de entrada en la orilla.</p>
+                        <p><strong className="text-cyan-300">• Flecha de viento (color según fuerza):</strong> apunta <em>hacia dónde sopla</em> el viento, no de dónde viene.</p>
+                        <p><strong className="text-indigo-300">• Flecha violeta:</strong> apunta <em>hacia dónde empuja la ola (Swell)</em>.</p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-100">
+                      <div className="flex gap-2.5 items-start">
+                        <Navigation className="text-indigo-600 shrink-0 mt-0.5" size={18} />
+                        <div>
+                          <strong className="text-slate-800">Deriva Lateral (Este · Rincón/Nerja vs Oeste · Fuengirola):</strong>
+                          <p className="text-xs text-slate-600 mt-0.5 leading-snug">
+                            Combinando el ángulo de la costa con el oleaje y el viento, calculamos hacia dónde te desplaza la corriente paralela a la playa: hacia el <strong>Este (Rincón/Nerja)</strong> o hacia el <strong>Oeste (Fuengirola)</strong>.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex gap-2.5 items-start">
+                        <span className="text-base shrink-0">💡</span>
+                        <div>
+                          <strong className="text-slate-800">Regla de oro — Estrategia Táctica (Ida ↔ Vuelta):</strong>
+                          <p className="text-xs text-slate-600 mt-0.5 leading-snug">
+                            Empieza siempre nadando <strong>en contra de la deriva</strong> cuando tienes fuerzas, para hacer el regreso <strong>a favor de corriente</strong> cuando estés más cansado.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex gap-2.5 items-start">
+                        <AlertTriangle className="text-red-500 shrink-0 mt-0.5" size={18} />
+                        <div>
+                          <strong className="text-slate-800">La Resaca (succión hacia mar abierto):</strong>
+                          <p className="text-xs text-slate-600 mt-0.5 leading-snug">
+                            Cuando entra oleaje fuerte, el agua acumulada busca salida creando canales de retorno. Si te atrapa una resaca, <strong>no luches de frente</strong>: nada paralelo a la orilla hasta salir del canal.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex gap-2.5 items-start">
+                        <Sun className="text-amber-500 shrink-0 mt-0.5" size={18} />
+                        <div>
+                          <strong className="text-slate-800">Luz Solar Útil (Ocaso vs Crepúsculo):</strong>
+                          <p className="text-xs text-slate-600 mt-0.5 leading-snug">
+                            El <strong>Ocaso</strong> es cuando se pone el sol; el <strong>Crepúsculo</strong> marca el límite de luz residual. Planifica salir del agua antes del ocaso para que barcos y acompañantes te vean siempre.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              {/* 4. TELEMETRÍA REAL (BOYA 1514 + DIQUE 4505), PERIODO Y ENERGÍA */}
+              <section id="guia-sec-telemetria" className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => toggleSection('telemetria')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  aria-expanded={guideOpenSections.includes('telemetria')}
+                >
+                  <span className="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                    <Radio size={18} className="text-cyan-600 shrink-0" />
+                    <span>4. Telemetría Real (Boya 1514), Periodo y Energía (Kj)</span>
+                  </span>
+                  {guideOpenSections.includes('telemetria') ? <ChevronUp size={18} className="text-slate-400 shrink-0" /> : <ChevronDown size={18} className="text-slate-400 shrink-0" />}
+                </button>
+                {guideOpenSections.includes('telemetria') && (
+                  <div className="px-4 pb-4 pt-2 border-t border-slate-100 space-y-3 text-xs sm:text-sm text-slate-600">
+                    <div className="space-y-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-100">
+                      <div className="flex gap-2.5 items-start">
+                        <Anchor className="text-cyan-600 shrink-0 mt-0.5" size={18} />
+                        <div>
+                          <strong className="text-slate-800">Boya Costera 1514 + Estación Meteo 4505 (Puertos del Estado):</strong>
+                          <p className="text-xs text-slate-600 mt-0.5 leading-snug">
+                            La <strong>Boya 1514</strong> flota frente a Málaga midiendo altura real de ola (<strong>Hm0</strong>: media del tercio de olas más altas, lo que tú percibes nadando), periodo y temperatura del mar. La <strong>Meteo 4505</strong> (Dique de Levante) mide viento y aire reales. Como cada playa tiene su propio abrigo, la <strong>Orilla estimada</strong> suele ser inferior a la boya.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex gap-2.5 items-start">
+                        <Activity className="text-indigo-600 shrink-0 mt-0.5" size={18} />
+                        <div>
+                          <strong className="text-slate-800">Auditoría de modelos ("Boya vs Previsiones"):</strong>
+                          <p className="text-xs text-slate-600 mt-0.5 leading-snug">
+                            En la tarjeta de Telemetría puedes pulsar <strong>Boya vs Previsiones</strong> para comparar en tiempo real qué modelo satelital está acertando más hoy frente a la boya real.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Tabla rápida de Periodo */}
+                    <div>
+                      <strong className="text-slate-800 text-xs block mb-1.5">⏱️ Cómo interpretar el Periodo de ola (Tp / Tm · segundos entre crestas):</strong>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200/80">
+                          <span className="text-[11px] font-black text-amber-800 block">&lt; 4.5s · Mar corto / picado</span>
+                          <p className="text-[11px] text-amber-900/80 mt-0.5 leading-snug">Olas muy seguidas por viento local. Menos potencia, pero incómodo para coger aire.</p>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200/80">
+                          <span className="text-[11px] font-black text-blue-800 block">4.5s – 6.5s · Oleaje medio</span>
+                          <p className="text-[11px] text-blue-900/80 mt-0.5 leading-snug">Mar más organizado. Permite llevar ritmo constante si la altura es moderada.</p>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200/80">
+                          <span className="text-[11px] font-black text-indigo-800 block">&gt; 7s · Mar de fondo</span>
+                          <p className="text-[11px] text-indigo-900/80 mt-0.5 leading-snug">Olas espaciadas con mucha energía interna. Aunque parezca limpio, empuja fuerte en orilla.</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="bg-orange-50 p-3.5 rounded-xl border border-orange-200 text-xs text-orange-900 font-medium flex items-start gap-2.5">
+                      <Info className="shrink-0 text-orange-600 mt-0.5" size={18} />
+                      <p className="leading-snug">
+                        <strong>La regla al cuadrado de la Energía (Kj):</strong> una ola de 0.8m no tiene el doble de fuerza que una de 0.4m... <strong>¡tiene 4 veces más energía!</strong> A partir de 0.6m el empuje en el pecho se nota pesado; mira la Energía en Kj al desplegar cada hora.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              {/* 5. CALIBRACIÓN DEL CLUB, REPORTES (1/5-5/5) Y COEF. × */}
+              <section id="guia-sec-calibracion" className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => toggleSection('calibracion')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  aria-expanded={guideOpenSections.includes('calibracion')}
+                >
+                  <span className="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                    <Users size={18} className="text-emerald-600 shrink-0" />
+                    <span>5. Calibración del Club, Reportes (1/5–5/5) y Coef. ×</span>
+                  </span>
+                  {guideOpenSections.includes('calibracion') ? <ChevronUp size={18} className="text-slate-400 shrink-0" /> : <ChevronDown size={18} className="text-slate-400 shrink-0" />}
+                </button>
+                {guideOpenSections.includes('calibracion') && (
+                  <div className="px-4 pb-4 pt-2 border-t border-slate-100 space-y-3 text-xs sm:text-sm text-slate-600">
+                    <p className="text-xs leading-relaxed">
+                      Cada playa responde distinto según de dónde venga el mar. Con tus reportes reales tras el nado (botón <strong>📝 Reportar estado</strong>), la app aprende un factor local (<strong>Coef. ×</strong>) para cada sector de viento/oleaje:
                     </p>
-                  </div>
-
-                  <div className="bg-rose-50 p-3.5 rounded-2xl border border-rose-200">
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <span className="text-xs font-black px-2 py-0.5 rounded-full bg-rose-600 text-white">0 - 59</span>
-                      <strong className="text-xs font-bold text-rose-900">🔴 Riesgo Alto / Adverso</strong>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                        <span className="text-[11px] font-black text-emerald-800 block">✓ Ajustada por el club</span>
+                        <p className="text-[11px] text-emerald-900/80 mt-0.5 leading-snug">Sector respaldado por 3 o más reportes reales. Máxima fiabilidad en orilla.</p>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200">
+                        <span className="text-[11px] font-black text-amber-800 block">● En ajuste (1–2/3 rep.)</span>
+                        <p className="text-[11px] text-amber-900/80 mt-0.5 leading-snug">Ya tiene referencias reales pero sigue afinándose con nuevos reportes.</p>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                        <span className="text-[11px] font-black text-slate-700 block">○ Modelo teórico (0 rep.)</span>
+                        <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">Aún sin reportes en esa combinación concreta; usa física teórica + abrigo estimado.</p>
+                      </div>
                     </div>
-                    <p className="text-[11px] text-rose-800 leading-snug">
-                      Rompiente orillera, mar cruzado, rayos (CAPE), taró espeso o agua sucia post-lluvia.
+
+                    <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80 space-y-1.5">
+                      <strong className="text-slate-800 text-xs block">📏 Escala de reportes comunitarios (1/5 a 5/5):</strong>
+                      <div className="grid grid-cols-1 sm:grid-cols-5 gap-1.5 text-[11px]">
+                        <div className="bg-white p-2 rounded-lg border border-slate-200"><strong className="text-emerald-700 block">1/5 · Calma</strong>Plato / balsa total</div>
+                        <div className="bg-white p-2 rounded-lg border border-slate-200"><strong className="text-emerald-600 block">2/5 · Suave</strong>Rizado cómodo</div>
+                        <div className="bg-white p-2 rounded-lg border border-slate-200"><strong className="text-amber-600 block">3/5 · Moderado</strong>Técnico / movido</div>
+                        <div className="bg-white p-2 rounded-lg border border-slate-200"><strong className="text-orange-600 block">4/5 · Fuerte</strong>Rompiente dura</div>
+                        <div className="bg-white p-2 rounded-lg border border-slate-200"><strong className="text-rose-600 block">5/5 · Muy fuerte</strong>Temporal / no nadar</div>
+                      </div>
+                      <p className="text-[11px] text-slate-500 pt-1">
+                        Además, las alertas publicadas por Administradores aparecen destacadas en el feed de Comunidad.
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              {/* 6. TEMPERATURA DEL AGUA, TERMOCLINA Y NEOPRENO */}
+              <section id="guia-sec-agua" className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => toggleSection('agua')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  aria-expanded={guideOpenSections.includes('agua')}
+                >
+                  <span className="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                    <Thermometer size={18} className="text-blue-600 shrink-0" />
+                    <span>6. Temperatura del Agua, Termoclina y Neopreno</span>
+                  </span>
+                  {guideOpenSections.includes('agua') ? <ChevronUp size={18} className="text-slate-400 shrink-0" /> : <ChevronDown size={18} className="text-slate-400 shrink-0" />}
+                </button>
+                {guideOpenSections.includes('agua') && (
+                  <div className="px-4 pb-4 pt-2 border-t border-slate-100 space-y-3 text-xs sm:text-sm text-slate-600">
+                    <div className="space-y-2.5 bg-slate-50 p-3.5 rounded-xl border border-slate-100">
+                      <div className="flex gap-2.5 items-start">
+                        <ThermometerSun className="text-amber-500 shrink-0 mt-0.5" size={18} />
+                        <div>
+                          <strong className="text-slate-800">Boya Real (1514) vs Satélite:</strong>
+                          <p className="text-xs text-slate-600 mt-0.5 leading-snug">
+                            La Boya 1514 mide la temperatura real sumergida. El satélite mide la película superficial y suele marcar <strong>2ºC o 3ºC más</strong> de lo que notas al meterte en la playa.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex gap-2.5 items-start">
+                        <Droplets className="text-cyan-600 shrink-0 mt-0.5" size={18} />
+                        <div>
+                          <strong className="text-slate-800">Termoclina (0–20 cm vs 1.5 m) y Bolsas Frías:</strong>
+                          <p className="text-xs text-slate-600 mt-0.5 leading-snug">
+                            Comparamos la superficie con el agua a 1.5m (donde va tu cuerpo al nadar). Si indica <strong>"Mezclado"</strong> la temperatura es uniforme; si hay salto térmico notarás capas frías. Tras varios días de Poniente, el mar "escupe" agua profunda a 17ºC–18ºC incluso en verano.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
+                      <strong className="text-slate-800 text-xs block mb-1.5">🏊 Referencia orientativa de Neopreno (según tolerancia personal):</strong>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                        <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200/80">
+                          <strong className="text-amber-800 block">&gt; 22ºC</strong>
+                          <span>Bañador (agua templada)</span>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200/80">
+                          <strong className="text-emerald-800 block">19ºC – 22ºC</strong>
+                          <span>Bañador o neopreno corto / sin mangas</span>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200/80">
+                          <strong className="text-sky-800 block">15ºC – 19ºC</strong>
+                          <span>Neopreno completo (3/2mm o 4/3mm)</span>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200/80">
+                          <strong className="text-indigo-800 block">&lt; 15ºC</strong>
+                          <span>Completo + gorro térmico y escarpines</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              {/* 7. MAREAS EN MÁLAGA */}
+              <section id="guia-sec-mareas" className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => toggleSection('mareas')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  aria-expanded={guideOpenSections.includes('mareas')}
+                >
+                  <span className="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                    <Waves size={18} className="text-blue-500 shrink-0" />
+                    <span>7. Mareas en Málaga (y por qué salen metros negativos)</span>
+                  </span>
+                  {guideOpenSections.includes('mareas') ? <ChevronUp size={18} className="text-slate-400 shrink-0" /> : <ChevronDown size={18} className="text-slate-400 shrink-0" />}
+                </button>
+                {guideOpenSections.includes('mareas') && (
+                  <div className="px-4 pb-4 pt-2 border-t border-slate-100 space-y-2.5 text-xs text-slate-600 leading-relaxed">
+                    <p>
+                      A diferencia del Atlántico, en el Mediterráneo malagueño tenemos <strong>micromareas</strong>: entre la <strong>Pleamar (Marea alta)</strong> y la <strong>Bajamar (Marea baja)</strong> suele haber solo <strong>30 a 60 cm de desnivel</strong> (lo ves resumido en <em>"Desnivel hoy"</em>).
                     </p>
+                    <div className="bg-blue-50 p-3.5 rounded-xl border border-blue-200/80 text-blue-950">
+                      <strong className="block mb-1">💡 ¿Por qué aparecen cifras como -0.35m o -0.77m?</strong>
+                      <p className="leading-snug">
+                        El satélite y REDMAR expresan la altura respecto al <em>nivel medio del mar</em> (0.00m). Cuando hay <strong>anticiclón (alta presión atmosférica)</strong>, el peso del aire "empuja" la superficie del mar unos centímetros hacia abajo, haciendo que la cota sea negativa. Lo importante para ti es la diferencia entre Pleamar y Bajamar, no el signo negativo.
+                      </p>
+                    </div>
                   </div>
-                </div>
+                )}
               </section>
 
-              {/* 1. EL TARÓ Y LA NIEBLA MARINA */}
-              <section>
-                <h4 className="font-bold text-slate-800 text-lg mb-4 flex items-center gap-2 border-b pb-2">
-                  <CloudFog size={20} className="text-slate-600"/> 2. El Taró y la Niebla Marina
-                </h4>
-                <p className="text-sm text-slate-600 mb-4">
-                  En verano es habitual el <strong>Taró</strong> (niebla de advección): esa niebla densa que entra a mediodía atrapando la costa. Se forma cuando el aire cálido y húmedo de Levante pasa sobre bolsas de agua fría de Poniente.
-                </p>
-                <div className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-100 text-sm">
-                  <div className="flex gap-3 items-start">
-                    <span className="text-base shrink-0">🚨</span>
-                    <div>
-                      <strong className="text-slate-800">Riesgo de Taró Severo (&lt; 1 km):</strong>
-                      <p className="text-xs text-slate-600 mt-0.5">Niebla espesa en orilla y a 200m pasadas las boyas amarillas. Peligro de desorientación y pérdida visual de la línea de costa.</p>
+              {/* 8. TARÓ, TORMENTAS (CAPE), AGUA Y MEDUSAS */}
+              <section id="guia-sec-riesgos" className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => toggleSection('riesgos')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  aria-expanded={guideOpenSections.includes('riesgos')}
+                >
+                  <span className="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                    <CloudFog size={18} className="text-amber-600 shrink-0" />
+                    <span>8. Taró (Niebla), Tormentas (CAPE), Agua y Medusas</span>
+                  </span>
+                  {guideOpenSections.includes('riesgos') ? <ChevronUp size={18} className="text-slate-400 shrink-0" /> : <ChevronDown size={18} className="text-slate-400 shrink-0" />}
+                </button>
+                {guideOpenSections.includes('riesgos') && (
+                  <div className="px-4 pb-4 pt-2 border-t border-slate-100 space-y-2.5 bg-slate-50/60 text-xs text-slate-600">
+                    <div className="flex gap-2.5 items-start">
+                      <span className="text-base shrink-0">🌫️</span>
+                      <div>
+                        <strong className="text-slate-800">El Taró (Niebla marina de advección):</strong>
+                        <p className="mt-0.5 leading-snug">
+                          Típico del verano cuando aire cálido de Levante pasa sobre agua fría de Poniente. <strong>Severo (&lt; 1 km):</strong> peligro real de desorientación pasadas las boyas amarillas. <strong>Moderado (1 a 2.5 km):</strong> visibilidad reducida hacia barcos y espigones; nada pegado a las boyas.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex gap-2.5 items-start">
+                      <Zap className="text-amber-500 shrink-0 mt-0.5" size={18} />
+                      <div>
+                        <strong className="text-slate-800">Índice Convectivo CAPE (Tormentas eléctricas):</strong>
+                        <p className="mt-0.5 leading-snug">
+                          Cuando CAPE supera 800–1200 J/kg se activa el aviso preventivo de rayos. En el mar, la cabeza del nadador es el punto más elevado: ante riesgo eléctrico, fuera del agua.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex gap-2.5 items-start">
+                      <TestTubes className="text-emerald-600 shrink-0 mt-0.5" size={18} />
+                      <div>
+                        <strong className="text-slate-800">Memoria de Contaminación 48 horas:</strong>
+                        <p className="mt-0.5 leading-snug">
+                          Tras lluvias intensas o arrastres del Río Guadalhorce y arroyos, la app mantiene aviso prudente durante 48 horas hasta que las corrientes renuevan el agua de orilla.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex gap-2.5 items-start">
+                      <span className="text-base shrink-0">🪼</span>
+                      <div>
+                        <strong className="text-slate-800">Riesgo de Medusas (+ enlace Oceanaria):</strong>
+                        <p className="mt-0.5 leading-snug">
+                          Estimado por vientos sostenidos de Levante que empujan enjambres a la costa. Puedes contrastarlo en 1 toque con los avistamientos de <strong>Oceanaria ↗</strong> dentro de la tarjeta de Playa.
+                        </p>
+                      </div>
                     </div>
                   </div>
-                  <div className="flex gap-3 items-start">
-                    <span className="text-base shrink-0">⚠️</span>
-                    <div>
-                      <strong className="text-slate-800">Bruma / Taró Moderado (1 a 2.5 km):</strong>
-                      <p className="text-xs text-slate-600 mt-0.5">Visibilidad reducida hacia espigones y barcos. Conviene nadar pegado a las boyas amarillas.</p>
-                    </div>
-                  </div>
-                </div>
+                )}
               </section>
 
-              {/* 2. EL AGUA: BOYA REAL VS SATELITE VS BOLSAS */}
-              <section>
-                <h4 className="font-bold text-slate-800 text-lg mb-4 flex items-center gap-2 border-b pb-2">
-                  <Thermometer size={20} className="text-blue-500"/> 3. El Agua: Boya Real vs. Orilla
-                </h4>
-                <div className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-100 text-sm">
-                  <div className="flex gap-3 items-start">
-                    <Anchor className="text-blue-600 shrink-0 mt-1" size={18} />
-                    <div>
-                      <strong className="text-slate-800">Boya de Málaga (Mar abierto):</strong>
-                      <p className="text-xs text-slate-600 mt-0.5">Mide la temperatura real de la gran masa de agua mar adentro (Boya 2056 de Puertos del Estado).</p>
+              {/* 9. SOCORRISTA VIRTUAL IA, ALERTAS 5D Y SEGURIDAD BÁSICA */}
+              <section id="guia-sec-extras" className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => toggleSection('extras')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+                  aria-expanded={guideOpenSections.includes('extras')}
+                >
+                  <span className="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                    <ShieldCheck size={18} className="text-indigo-600 shrink-0" />
+                    <span>9. Socorrista Virtual IA, Alertas 5d y Seguridad Básica</span>
+                  </span>
+                  {guideOpenSections.includes('extras') ? <ChevronUp size={18} className="text-slate-400 shrink-0" /> : <ChevronDown size={18} className="text-slate-400 shrink-0" />}
+                </button>
+                {guideOpenSections.includes('extras') && (
+                  <div className="px-4 pb-4 pt-2 border-t border-slate-100 space-y-2.5 text-xs text-slate-600">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                      <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200/80">
+                        <strong className="text-blue-900 flex items-center gap-1.5 mb-1"><Bot size={15} /> Socorrista Virtual IA</strong>
+                        <p className="text-[11px] text-slate-700 leading-snug">Genera un briefing claro en lenguaje natural cruzando mar, viento, neopreno y mejor franja de tu playa elegida.</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200/80">
+                        <strong className="text-indigo-900 flex items-center gap-1.5 mb-1"><BellRing size={15} /> Alertas 5d</strong>
+                        <p className="text-[11px] text-slate-700 leading-snug">Activa notificaciones automáticas para que la app te avise cuando se abra una ventana óptima en los próximos 5 días.</p>
+                      </div>
+                      <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80">
+                        <strong className="text-emerald-900 flex items-center gap-1.5 mb-1"><ShieldCheck size={15} /> Básicos en el mar</strong>
+                        <p className="text-[11px] text-slate-700 leading-snug">Usa siempre <strong>boya de señalización</strong> y gorro visible, respeta la línea de boyas amarillas, no nades solo con mar técnico y protege tu piel (el agua multiplica el <strong>Índice UV</strong>).</p>
+                      </div>
                     </div>
                   </div>
-                  <div className="flex gap-3 items-start">
-                    <ThermometerSun className="text-amber-500 shrink-0 mt-1" size={18} />
-                    <div>
-                      <strong className="text-slate-800">Satélite (Modelo teórico):</strong>
-                      <p className="text-xs text-slate-600 mt-0.5">Suele marcar 2ºC o 3ºC por encima de lo que sientes al meter el pie en la playa.</p>
-                    </div>
-                  </div>
-                  <div className="flex gap-3 items-start">
-                    <Waves className="text-cyan-600 shrink-0 mt-1" size={18} />
-                    <div>
-                      <strong className="text-slate-800">Bolsas de Agua Fría (Inercia de Poniente):</strong>
-                      <p className="text-xs text-slate-600 mt-0.5">Tras días de Poniente, el mar "escupe" agua profunda helada. La app analiza los días previos para avisarte si encontrarás bolsas a 17ºC-18ºC mar adentro.</p>
-                    </div>
-                  </div>
-                </div>
+                )}
               </section>
 
-              {/* 3. LAS CORRIENTES Y DERIVA */}
-              <section>
-                <h4 className="font-bold text-slate-800 text-lg mb-4 flex items-center gap-2 border-b pb-2">
-                  <Compass size={20} className="text-indigo-500"/> 4. Las Corrientes: Resaca y Deriva Lateral
-                </h4>
-                <div className="space-y-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
-                  <div className="flex gap-3 items-start">
-                     <AlertTriangle className="text-red-500 shrink-0 mt-1" size={20} />
-                     <div>
-                       <strong className="text-slate-800">La Resaca (Succión hacia mar abierto):</strong>
-                       <p className="text-sm text-slate-600 mt-1">Si entra oleaje con fuerza a la playa, busca salida hacia mar adentro creando canales de retorno. Se calibra de 1/5 a 5/5.</p>
-                     </div>
-                  </div>
-                  <div className="flex gap-3 items-start">
-                     <Compass className="text-indigo-500 shrink-0 mt-1" size={20} />
-                     <div>
-                       <strong className="text-slate-800">Deriva Lateral (Nerja ⬅️ / Fuengirola ➡️):</strong>
-                       <p className="text-sm text-slate-600 mt-1">Cruzando el ángulo de la costa con el oleaje, calculamos si el agua te empuja hacia el Este (etiqueta <strong>Nerja</strong>) o hacia el Oeste (etiqueta <strong>Fuengirola</strong>).</p>
-                     </div>
-                  </div>
-                </div>
-              </section>
-
-              {/* 4. ENERGÍA EN KJ */}
-              <section>
-                <h4 className="font-bold text-slate-800 text-lg mb-4 flex items-center gap-2 border-b pb-2">
-                  <Activity size={20} className="text-orange-500"/> 5. La Fuerza de las Olas (Energía en Kj)
-                </h4>
-                <p className="text-sm text-slate-600 mb-4">
-                  Lo que empuja en el pecho no son solo los metros de ola, sino su <strong>Energía en Kilojulios (Kj)</strong>.
-                </p>
-                <div className="bg-orange-50 p-4 rounded-xl border border-orange-200 text-sm text-orange-800 font-medium flex items-start gap-3">
-                  <Info className="shrink-0 text-orange-600 mt-0.5" size={20} />
-                  <p>
-                    <strong>La regla al cuadrado:</strong> Una ola de 0.8m no tiene el doble de fuerza que una de 0.4m... <strong>¡Tiene 4 veces más energía!</strong> A partir de 0.6m el golpe de agua se nota pesado. Consulta la columna de <strong>Energía (Kj)</strong> para anticipar el esfuerzo.
-                  </p>
-                </div>
-              </section>
-
-              {/* 5. TORMENTAS CONVECTIVAS (CAPE) Y ALIVIADEROS */}
-              <section>
-                <h4 className="font-bold text-slate-800 text-lg mb-4 flex items-center gap-2 border-b pb-2">
-                  <Zap size={20} className="text-amber-500"/> 6. Tormentas Convectivas (CAPE) y Calidad del Agua
-                </h4>
-                <div className="space-y-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
-                  <div className="flex gap-3 items-start">
-                     <Zap className="text-amber-500 shrink-0 mt-1" size={20} />
-                     <div>
-                       <strong className="text-slate-800">⚡ Índice Convectivo CAPE (Tormentas Explosivas):</strong>
-                       <p className="text-sm text-slate-600 mt-1">
-                         En verano se forman tormentas convectivas rápidas. Cuando el indicador CAPE supera los 800-1200 J/kg, la app dispara el aviso preventivo de descargas eléctricas. En el mar, la cabeza del nadador es el punto más elevado.
-                       </p>
-                     </div>
-                  </div>
-                  <div className="flex gap-3 items-start">
-                     <TestTubes className="text-emerald-500 shrink-0 mt-1" size={20} />
-                     <div>
-                       <strong className="text-slate-800">🦠 Memoria de Contaminación 48 Hours:</strong>
-                       <p className="text-sm text-slate-600 mt-1">
-                         Tras lluvias torrenciales o arrastres del Río Guadalhorce y arroyos, la app mantiene un aviso prudente durante 48 horas hasta asegurar que el agua ha depurado por completo antes de volver a marcar verde.
-                       </p>
-                     </div>
-                  </div>
-                  <div className="flex gap-3 items-start">
-                     <span className="text-base shrink-0">🪼</span>
-                     <div>
-                       <strong className="text-slate-800">🪼 Riesgo de Medusas (Sostenido de Levante):</strong>
-                       <p className="text-sm text-slate-600 mt-1">
-                         Cuando sopla viento continuo de Levante durante horas, la app eleva la precaución por medusas ya que la corriente superficial arrastra los enjambres hacia las playas.
-                       </p>
-                     </div>
-                  </div>
-                </div>
-              </section>
-
-              {/* 6. REGLAS LOCALES */}
-              <section>
-                <h4 className="font-bold text-slate-800 text-lg mb-4 flex items-center gap-2 border-b pb-2">
-                  <Bot size={20} className="text-indigo-500"/> 7. El "Cerebro" Malagueño (Reglas Locales Específicas)
-                </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-                    <div className="flex items-center gap-2.5 mb-2">
-                      <div className="bg-cyan-50 p-2 rounded-xl text-cyan-600"><Waves size={20} /></div>
-                      <h5 className="font-bold text-slate-800 text-sm">El "Magón" (Swell Limpio)</h5>
-                    </div>
-                    <p className="text-xs text-slate-600">Ola tendida sin viento. Aunque sea de 0.5m, la app no castiga en exceso porque el mar de fondo es amplio y cómodo.</p>
-                  </div>
-
-                  <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-                    <div className="flex items-center gap-2.5 mb-2">
-                      <div className="bg-amber-50 p-2 rounded-xl text-amber-600"><ThermometerSun size={20} /></div>
-                      <h5 className="font-bold text-slate-800 text-sm">La "Lavadora" Térmica</h5>
-                    </div>
-                    <p className="text-xs text-slate-600">A mediodía, el Poniente superior a 12 nudos levanta un mar picado muy incómodo para respirar.</p>
-                  </div>
-
-                  <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-                    <div className="flex items-center gap-2.5 mb-2">
-                      <div className="bg-rose-50 p-2 rounded-xl text-rose-600"><Wind size={20} /></div>
-                      <h5 className="font-bold text-slate-800 text-sm">La Trampa del Terral</h5>
-                    </div>
-                    <p className="text-xs text-slate-600">Viento fuerte de Norte (tierra). Deja la orilla como una balsa de aceite pero empuja mar adentro rápidamente.</p>
-                  </div>
-
-                  <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-                    <div className="flex items-center gap-2.5 mb-2">
-                      <div className="bg-indigo-50 p-2 rounded-xl text-indigo-600"><ShieldAlert size={20} /></div>
-                      <h5 className="font-bold text-slate-800 text-sm">Efecto Embudo (Pedregalejo)</h5>
-                    </div>
-                    <p className="text-xs text-slate-600">Con mar de Levante &gt;0.30m, las bahías en U de Pedregalejo encajonan el oleaje aumentando la turbulencia en la bocana.</p>
-                  </div>
-
-                  <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs md:col-span-2">
-                    <div className="flex items-center gap-2.5 mb-2">
-                      <div className="bg-blue-50 p-2 rounded-xl text-blue-600"><Compass size={20} /></div>
-                      <h5 className="font-bold text-slate-800 text-sm">Falsa Calma (Corriente de Fondo) ⚠️</h5>
-                    </div>
-                    <p className="text-xs text-slate-600">Superficie lisa pero olas de periodo largo (&gt;4.0s) empujando por abajo. La app detecta este desbalance para no bajar la guardia.</p>
-                  </div>
-                </div>
-              </section>
-
-              {/* 7. LA COMUNIDAD Y ALERTAS DEL ADMIN */}
-              <section>
-                <h4 className="font-bold text-slate-800 text-lg mb-4 flex items-center gap-2 border-b pb-2">
-                  <Users size={20} className="text-emerald-500"/> 8. Alertas Oficiales y Comunidad
-                </h4>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  Las alertas publicadas por los Administradores se muestran con destacados especiales en el feed principal. Además, haciendo clic en <strong>📝 Reportar estado</strong> puedes aportar tu observación sobre olas, medusas y temperatura para mantener la app calibrada en tiempo real.
-                </p>
-              </section>
-
-              {/* ADVERTENCIA DE SENTIDO COMUN */}
-              <div className="bg-amber-50 p-4 rounded-xl border border-amber-200 text-sm text-amber-800 font-medium flex items-start gap-3">
-                <Info className="shrink-0 text-amber-600 mt-0.5" size={20} />
-                <p>
-                  <strong>El sentido común manda:</strong> Estas previsiones son modelos y cálculos. Si la app indica un score verde pero al llegar a la playa observas bandera roja, oleaje excesivo o tienes dudas, <strong>no te metas al agua</strong>. Tu instinto es el mejor satélite.
+              {/* ADVERTENCIA DE SENTIDO COMÚN (SIEMPRE VISIBLE) */}
+              <div className="bg-amber-50 p-3.5 sm:p-4 rounded-2xl border border-amber-200 text-xs sm:text-sm text-amber-900 font-medium flex items-start gap-2.5">
+                <Info className="shrink-0 text-amber-600 mt-0.5" size={19} />
+                <p className="leading-snug">
+                  <strong>El sentido común manda:</strong> Estas previsiones son modelos y cálculos. Si la app indica un score verde pero al llegar a la playa ves bandera roja, rompiente excesiva o tienes dudas, <strong>no te metas al agua</strong>. Tu instinto es el mejor satélite.
                 </p>
               </div>
 
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
       {isAdminModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm transition-opacity"
