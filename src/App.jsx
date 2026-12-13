@@ -46,11 +46,11 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.5 - UX: Telemetría sobre Evolución + Playa/Socorrista debajo, PC Equilibrado)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.6 - UX: Guía Neófito con Etiquetas + Píldoras (i) + Remate PC)
 const APP_BUILD_INFO = {
-  version: "v9.4.53-5",
-  hito: "HITO_53_5",
-  nombreHito: "UX 53.5: Orden Móvil Final + PC Equilibrado 2 Columnas",
+  version: "v9.4.53-6",
+  hito: "HITO_53_6",
+  nombreHito: "UX 53.6: Guía Neófito (Etiquetas + Píldoras (i)) + Remate PC",
   rama: "MEJORAS",
   fechaBuild: "2026-12-13"
 };
@@ -1043,6 +1043,7 @@ function HourlySvgChart({ hourlyData }) {
 };
 
 function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, customFacing, customSectors }) {
+  const [showVisorInfo, setShowVisorInfo] = useState(false);
   if (!hourlyData || hourlyData.length === 0) return null;
 
   const activeIdx = (selectedIdx !== null && selectedIdx >= 0 && selectedIdx < hourlyData.length) ? selectedIdx : 0;
@@ -1164,6 +1165,19 @@ function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, 
               <span className="text-[10px] font-bold bg-indigo-500/30 text-indigo-200 border border-indigo-400/40 px-2 py-0.5 rounded-full">
                 Frente Marino: {facing}º
               </span>
+              <button
+                type="button"
+                onClick={() => setShowVisorInfo(prev => !prev)}
+                title="¿Cómo leer el Visor Náutico y sus flechas?"
+                aria-label="Explicación del Visor Náutico"
+                className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[9.5px] font-black border transition-colors cursor-pointer shrink-0 ${
+                  showVisorInfo
+                    ? 'bg-indigo-400 text-slate-950 border-indigo-300'
+                    : 'bg-slate-800 text-indigo-200 border-indigo-400/50 hover:bg-indigo-600 hover:text-white'
+                }`}
+              >
+                i
+              </button>
             </div>
             <p className="text-[10px] text-slate-400 font-medium">
               Eje Costa: {ejeEste}º (Este) ↔ {ejeOeste}º (Oeste)
@@ -1175,6 +1189,26 @@ function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, 
           <span>{diagTitle}</span>
         </div>
       </div>
+
+      {/* HITO 53.6: Micro-ayuda (i) para neófitos del Visor Náutico */}
+      {showVisorInfo && (
+        <div className="bg-slate-950/90 border border-indigo-400/40 rounded-xl p-3 text-[11px] text-slate-200 flex items-start justify-between gap-3 animate-in fade-in duration-200">
+          <div className="space-y-1 leading-snug">
+            <strong className="text-indigo-300 block">💡 Cómo leer este mapa náutico:</strong>
+            <p><strong className="text-white">• Frente Marino ({facing}º) y Eje Costa:</strong> indican hacia dónde mira la playa al mar abierto y la dirección de la arena (línea naranja).</p>
+            <p><strong className="text-white">• Swell (oleaje) y Deriva Litoral:</strong> el swell es la ola que entra desde mar abierto; la deriva es la corriente lateral que te desplaza paralelo a la orilla.</p>
+            <p><strong className="text-white">• Flechas:</strong> apuntan <em>hacia dónde empujan</em> el viento (sólida) y la ola (discontinua), no de dónde vienen.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowVisorInfo(false)}
+            className="text-indigo-300 hover:text-white font-black px-1 cursor-pointer shrink-0"
+            aria-label="Cerrar ayuda del visor"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* 2. BARRA HUD LIMPIA (3 CHIPS EN HORIZONTAL CON DERIVA LITORAL) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-left">
@@ -1188,6 +1222,7 @@ function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, 
               <span className="block text-[8.5px] font-black uppercase text-slate-400">Viento</span>
               <span className="text-xs sm:text-sm font-black text-white">
                 {wSpd.toFixed(1)} <span className="text-[10px] font-normal text-slate-300">kt</span>
+                <span className="text-[9.5px] font-semibold text-slate-400 ml-1">({Math.round(wSpd * 1.852)} km/h)</span>
               </span>
             </div>
           </div>
@@ -1388,6 +1423,26 @@ function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, 
             <circle cx={cx} cy={cy} r="4" fill="#38bdf8" stroke="#ffffff" strokeWidth="1.8" filter="url(#vectorDropGlow)" />
           </svg>
         </div>
+      </div>
+
+      {/* 3.1 LEYENDA VISUAL RÁPIDA DEL MAPA (HITO 53.6: 1 renglón inequívoco para neófitos) */}
+      <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 px-2.5 py-1.5 rounded-xl bg-slate-950/75 border border-slate-800 text-[10px] text-slate-300 font-semibold">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block w-3.5 h-0.5 border-t-2 border-dashed border-amber-400"></span>
+          <span>Línea de costa</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block w-3.5 h-0.5 rounded-full" style={{ backgroundColor: windColor }}></span>
+          <span>Flecha sólida: dirección del viento</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block w-3.5 h-0.5 border-t-2 border-dashed border-indigo-400"></span>
+          <span>Discontinua: empuje de ola</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block w-2 h-2 rounded-full bg-sky-400 ring-1 ring-white"></span>
+          <span>Tu orilla</span>
+        </span>
       </div>
 
       {/* 4. BARRA HORARIA FLOTANTE INFERIOR */}
@@ -2918,6 +2973,25 @@ export default function App() {
     const d = ((Number(deg || 0) % 360) + 360) % 360;
     const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
     return dirs[Math.round(d / 22.5) % 16];
+  };
+
+  // HITO 53.6: Traductores humanos de Índice UV y Periodo de ola para neófitos
+  const getUvHumanLabel = (uvVal) => {
+    const u = Number(uvVal);
+    if (!Number.isFinite(u)) return '';
+    if (u < 3) return 'Bajo';
+    if (u < 6) return 'Moderado';
+    if (u < 8) return 'Alto';
+    if (u < 11) return 'Muy alto';
+    return 'Extremo';
+  };
+
+  const getPeriodHumanLabel = (tpVal) => {
+    const p = parseFloat(String(tpVal || '').replace(',', '.'));
+    if (!Number.isFinite(p) || p <= 0) return '';
+    if (p < 4.0) return 'Mar corto';
+    if (p < 6.5) return 'Ola media';
+    return 'Mar de fondo';
   };
 
   const getHourlyTacticSummary = (hour) => {
@@ -6139,49 +6213,56 @@ export default function App() {
     </>
   );
 
-  // HITO 53.5: Socorrista Virtual separado para situarlo junto a Playa/Clima debajo de Evolución del mar
+  // HITO 53.5 / 53.6: Socorrista Virtual a ancho completo bajo Playa/Clima en PC (sin huecos) + descripción para neófitos
   const renderVirtualLifeguardCard = () => (
-    <div className="bg-gradient-to-br from-blue-50 to-indigo-50 p-5 sm:p-6 rounded-2xl border border-blue-200 shadow-sm relative overflow-hidden">
-      <div className="absolute top-0 right-0 p-4 opacity-5">
+    <div className="bg-gradient-to-br from-blue-50 to-indigo-50 p-5 rounded-2xl border border-blue-200 shadow-sm relative overflow-hidden">
+      <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none">
         <Bot size={80} />
       </div>
-      <div className="flex justify-between items-center mb-4 relative z-10 gap-2">
-        <h3 className="font-bold text-blue-900 flex items-center gap-2 text-sm">
-          <Bot className="text-blue-600 shrink-0" size={20} />
-          Socorrista Virtual
-        </h3>
-        <span className="text-[10px] text-blue-500 font-semibold bg-blue-100/70 px-2 py-0.5 rounded-md shrink-0">IA Generativa</span>
-      </div>
-      
-      <div className="relative z-10">
-        {!hasRequestedAi ? (
-          <button 
-            onClick={handleAskExpert}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer text-sm"
-          >
-            <Bot size={18} /> Consultar previsión 
-          </button>
-        ) : isAiLoading ? (
-          <div className="flex items-center gap-2 text-blue-600/70 p-2">
-            <Loader2 size={18} className="animate-spin" />
-            <span className="text-sm font-bold">El experto está evaluando la playa...</span>
+      <div className={`relative z-10 flex flex-col gap-3.5 ${!hasRequestedAi ? 'sm:flex-row sm:items-center sm:justify-between' : ''}`}>
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="font-bold text-blue-900 flex items-center gap-2 text-sm">
+              <Bot className="text-blue-600 shrink-0" size={20} />
+              Socorrista Virtual
+            </h3>
+            <span className="text-[10px] text-blue-600 font-semibold bg-blue-100/80 border border-blue-200/70 px-2 py-0.5 rounded-md shrink-0">IA Generativa</span>
           </div>
-        ) : (
-          <div className="space-y-2">
-            <p className="text-blue-900 text-sm leading-relaxed font-medium bg-white/60 p-4 rounded-xl border border-blue-100/50 shadow-sm">
-              "{expertAdvice}"
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                if (expertAdvice) navigator.clipboard?.writeText(expertAdvice).catch(() => {});
-              }}
-              className="w-full sm:w-auto text-xs font-bold text-blue-700 bg-white/80 hover:bg-white border border-blue-200 rounded-lg px-3 py-2 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          <p className="text-xs text-slate-600 font-medium leading-snug max-w-xl">
+            Resumen en lenguaje sencillo del estado del mar hoy y consejos prácticos antes de entrar al agua.
+          </p>
+        </div>
+
+        <div className={!hasRequestedAi ? 'shrink-0' : 'w-full'}>
+          {!hasRequestedAi ? (
+            <button 
+              onClick={handleAskExpert}
+              className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-5 rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer text-sm"
             >
-              <Copy size={14} /> Copiar consejo
+              <Bot size={18} /> Consultar previsión 
             </button>
-          </div>
-        )}
+          ) : isAiLoading ? (
+            <div className="flex items-center gap-2 text-blue-600/70 p-2">
+              <Loader2 size={18} className="animate-spin" />
+              <span className="text-sm font-bold">El experto está evaluando la playa...</span>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-blue-900 text-sm leading-relaxed font-medium bg-white/70 p-4 rounded-xl border border-blue-100/70 shadow-sm">
+                "{expertAdvice}"
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (expertAdvice) navigator.clipboard?.writeText(expertAdvice).catch(() => {});
+                }}
+                className="w-full sm:w-auto text-xs font-bold text-blue-700 bg-white/80 hover:bg-white border border-blue-200 rounded-lg px-3 py-2 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <Copy size={14} /> Copiar consejo
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -6215,6 +6296,9 @@ export default function App() {
           <p className="text-slate-500 text-xs font-semibold mt-1">
             Reportes en tiempo real y sensaciones de los propios nadadores en la orilla.
           </p>
+          <span className="inline-flex items-center gap-1.5 mt-2 px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-600">
+            📏 Escala reportes: 1/5 = Calma · 5/5 = Muy fuerte
+          </span>
         </div>
         <button
           onClick={() => {
@@ -6859,10 +6943,25 @@ export default function App() {
                         <Compass size={16} className="text-amber-400 animate-spin" style={{ animationDuration: '15s' }} />
                       </div>
                       <div>
-                        <span className="text-xs font-black uppercase text-amber-300 tracking-wider block">
-                          🧭 Tendencia {currentDayData.dayLabel.split(' ')[0]}:
-                        </span>
-                        <span className="text-[9px] text-slate-400 font-medium">3 tramos (06-21h · Ola y viento)</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-black uppercase text-amber-300 tracking-wider">
+                            🧭 Tendencia {currentDayData.dayLabel.split(' ')[0]}:
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveInfoTip(activeInfoTip === 'tendencia' ? null : 'tendencia')}
+                            title="¿Qué significan los vientos de Málaga (Terral, Levante, Poniente, Sur)?"
+                            aria-label="Explicación de vientos y tendencia"
+                            className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[9.5px] font-black border transition-colors cursor-pointer shrink-0 ${
+                              activeInfoTip === 'tendencia'
+                                ? 'bg-amber-400 text-slate-950 border-amber-300'
+                                : 'bg-slate-800 text-amber-300 border-amber-400/50 hover:bg-amber-400 hover:text-slate-950'
+                            }`}
+                          >
+                            i
+                          </button>
+                        </div>
+                        <span className="text-[9px] text-slate-400 font-medium block">3 tramos (06-21h · Ola y viento)</span>
                       </div>
                     </div>
                     
@@ -6887,6 +6986,22 @@ export default function App() {
                       ))}
                     </div>
                   </div>
+                  {activeInfoTip === 'tendencia' && (
+                    <div className="mt-2.5 p-2.5 rounded-xl bg-slate-950/90 border border-amber-400/40 text-[11px] text-slate-200 flex items-start justify-between gap-3 animate-in fade-in duration-200">
+                      <div className="leading-snug space-y-0.5">
+                        <strong className="text-amber-300 block">💡 Guía rápida de vientos en Málaga:</strong>
+                        <span>🏔️ <strong>Terral (N/NO):</strong> sopla desde tierra y suele dejar la orilla plana. · 🌊 <strong>Levante (E/SE):</strong> entra del mar y trae ola y corriente hacia Fuengirola. · 💨 <strong>Poniente (O/SO):</strong> riza el agua y empuja hacia El Rincón. · ⚓ <strong>Sur (S):</strong> el más incómodo en la orilla.</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveInfoTip(null)}
+                        className="text-amber-300 hover:text-white font-black px-1 cursor-pointer shrink-0"
+                        aria-label="Cerrar guía de vientos"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })()}
@@ -6904,7 +7019,37 @@ export default function App() {
                   </div>
                   <h2 className="text-slate-500 font-bold mb-4 flex items-center gap-2 uppercase tracking-wide text-sm">
                     <Activity size={18} className="text-blue-500"/> Seguridad Media {isClimateDown && "(Solo Olas)"}
+                    <button
+                      type="button"
+                      onClick={() => setActiveInfoTip(activeInfoTip === 'seguridad' ? null : 'seguridad')}
+                      title="¿Cómo se calcula la nota /100 y qué significa calibrado con reportes?"
+                      aria-label="Explicación de Seguridad Media"
+                      className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[9.5px] font-black border transition-colors cursor-pointer shrink-0 ${
+                        activeInfoTip === 'seguridad'
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-blue-50 hover:text-blue-700'
+                      }`}
+                    >
+                      i
+                    </button>
                   </h2>
+                  {activeInfoTip === 'seguridad' && (
+                    <div className="mb-4 p-3 rounded-xl bg-blue-50/90 border border-blue-200 text-[11px] text-slate-700 text-left flex items-start justify-between gap-2 w-full animate-in fade-in duration-200">
+                      <div className="space-y-1 leading-snug">
+                        <strong className="text-blue-900 block">💡 Cómo leer el semáforo (/100):</strong>
+                        <p><strong>🟢 &gt;70:</strong> cómodo para la mayoría. · <strong>🟡 41–70:</strong> mar movido, requiere soltura. · <strong>🔴 ≤40:</strong> no recomendable.</p>
+                        <p>Combina altura y periodo de ola, viento, resaca y tormentas. Cuando indica <em>"Ajustada con reportes"</em>, las mediciones reales del club corrigen el modelo para esta playa.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveInfoTip(null)}
+                        className="text-blue-600 hover:text-blue-800 font-black px-1 cursor-pointer shrink-0"
+                        aria-label="Cerrar explicación"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  )}
                   <div className="relative">
                     <svg className="w-40 h-40 transform -rotate-90">
                       <circle cx="80" cy="80" r="70" stroke="currentColor" strokeWidth="14" fill="transparent" className="text-slate-100" />
@@ -6976,14 +7121,44 @@ export default function App() {
                   <div className="flex justify-between items-center mb-1">
                     <h3 className="text-slate-500 font-bold flex items-center gap-2 uppercase tracking-wide text-xs">
                       <Clock size={16} className="text-indigo-500"/> Horas Clave
+                      <button
+                        type="button"
+                        onClick={() => setActiveInfoTip(activeInfoTip === 'horasClave' ? null : 'horasClave')}
+                        title="¿Qué es la Ventana de Oro?"
+                        aria-label="Explicación de Horas Clave"
+                        className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[9.5px] font-black border transition-colors cursor-pointer shrink-0 ${
+                          activeInfoTip === 'horasClave'
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-indigo-50 hover:text-indigo-700'
+                        }`}
+                      >
+                        i
+                      </button>
                     </h3>
                     <span className="text-[10px] text-slate-400 font-medium">Cálculo Propio</span>
                   </div>
+
+                  {activeInfoTip === 'horasClave' && (
+                    <div className="p-2.5 rounded-xl bg-indigo-50/90 border border-indigo-200 text-[11px] text-slate-700 text-left flex items-start justify-between gap-2 animate-in fade-in duration-200">
+                      <div className="leading-snug">
+                        <strong className="text-indigo-900">💡 Ventana de Oro vs Mejor hora:</strong> La <em>Ventana de Oro</em> es la franja continua más estable y agradable para hacer un entreno completo; <em>Mejor / Peor</em> marca las horas punta del día.
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveInfoTip(null)}
+                        className="text-indigo-600 hover:text-indigo-800 font-black px-1 cursor-pointer shrink-0"
+                        aria-label="Cerrar explicación"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  )}
                   
                   {/* BANNER VENTANA DE ORO (LA MEJOR HORA DEL DÍA PARA NADAR) */}
                   {(() => {
                     const goldenWin = findGoldenSwimWindow(currentDayData.hourly);
                     if (!goldenWin) return null;
+                    const goldenWindKmh = Number.isFinite(Number(goldenWin.avgWind)) ? Math.round(Number(goldenWin.avgWind) * 1.852) : null;
                     return (
                       <div className="bg-gradient-to-r from-amber-500/10 via-amber-500/20 to-yellow-500/10 border border-amber-400/50 p-3 rounded-xl shadow-xs space-y-1 text-left">
                         <div className="flex items-center justify-between gap-2">
@@ -6997,7 +7172,9 @@ export default function App() {
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-slate-700 font-medium pt-0.5">
                           <span>Franja: <strong>{goldenWin.startTime} - {goldenWin.endTime}</strong> ({goldenWin.condition})</span>
-                          <span className="text-[10px] font-bold text-amber-700">Viento: {goldenWin.avgWind} kt · Ola: {goldenWin.waveH}m</span>
+                          <span className="text-[10px] font-bold text-amber-700">
+                            Viento: {goldenWin.avgWind} kt{goldenWindKmh !== null ? ` (${goldenWindKmh} km/h)` : ''} · Ola: {goldenWin.waveH}m
+                          </span>
                         </div>
                       </div>
                     );
@@ -7069,12 +7246,42 @@ export default function App() {
 
                       {/* Sección 2: Termoclina & Capa Superficial */}
                       <div className="pt-3 border-t border-slate-800">
-                        <div className="flex justify-between items-center mb-2.5">
-                          <h3 className="text-cyan-400 font-bold flex items-center gap-2 uppercase tracking-wide text-xs">
-                            <Waves size={15} className="text-cyan-400"/> Termoclina & Capa Superficial
+                        <div className="flex justify-between items-center mb-2.5 gap-2">
+                          <h3 className="text-cyan-400 font-bold flex items-center gap-1.5 uppercase tracking-wide text-xs">
+                            <Waves size={15} className="text-cyan-400 shrink-0"/> Termoclina & Capa Superficial
+                            <button
+                              type="button"
+                              onClick={() => setActiveInfoTip(activeInfoTip === 'termoclina' ? null : 'termoclina')}
+                              title="¿Qué es la termoclina y la diferencia 0-20cm vs 1.5m?"
+                              aria-label="Explicación de Termoclina"
+                              className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[9.5px] font-black border transition-colors cursor-pointer shrink-0 ${
+                                activeInfoTip === 'termoclina'
+                                  ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                                  : 'bg-slate-800 text-cyan-300 border-cyan-500/50 hover:bg-cyan-400 hover:text-slate-950'
+                              }`}
+                            >
+                              i
+                            </button>
                           </h3>
-                          <span className="text-[10px] text-cyan-300 font-mono">0-20cm vs 1.5m</span>
+                          <span className="text-[10px] text-cyan-300 font-mono shrink-0">0-20cm vs 1.5m</span>
                         </div>
+
+                        {activeInfoTip === 'termoclina' && (
+                          <div className="mb-2.5 p-2.5 rounded-xl bg-slate-950/95 border border-cyan-500/40 text-[11px] text-slate-200 flex items-start justify-between gap-2 animate-in fade-in duration-200">
+                            <div className="leading-snug">
+                              <strong className="text-cyan-300 block mb-0.5">💡 ¿Qué es la Termoclina?</strong>
+                              <span>En días de sol y poco viento, los primeros 20 cm de agua se calientan más que a 1,5 m (donde van tus manos y pies), dando sensación de capas frías. Si indica <strong>"Mezclado"</strong>, la temperatura es uniforme al entrar y nadar.</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setActiveInfoTip(null)}
+                              className="text-cyan-300 hover:text-white font-black px-1 cursor-pointer shrink-0"
+                              aria-label="Cerrar explicación"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        )}
 
                         <div className="bg-slate-950/80 p-3 rounded-xl border border-slate-800">
                           <div className="flex items-center justify-between mb-2">
@@ -7116,14 +7323,27 @@ export default function App() {
               {/* BLOQUE 2 (HITO 53.5): Telemetría Puertos + Evolución del mar (16h) + Playa/Clima & Socorrista Virtual (Móvil 2º · PC col derecha) */}
               <div className="order-2 lg:order-none lg:col-span-8 lg:col-start-5 lg:row-start-1 lg:row-span-2 space-y-5">
 
-                {/* 2A. FUSIÓN A (HITO 53.5): TELEMETRÍA OFICIAL PUERTOS + PREVISIÓN VS REAL (2x2 en móvil · 4 en fila compacta en PC) */}
+                {/* 2A. FUSIÓN A (HITO 53.5 / 53.6): TELEMETRÍA OFICIAL PUERTOS + PREVISIÓN VS REAL (con etiquetas humanas + (i) neófito) */}
                 <div className="bg-gradient-to-br from-slate-900 via-sky-950 to-slate-900 text-white p-4 sm:p-5 rounded-2xl shadow-md border border-cyan-500/30 space-y-3 relative overflow-hidden">
                   <div className="flex flex-wrap justify-between items-center border-b border-cyan-800/40 pb-2.5 gap-2">
-                    <div>
+                    <div className="flex items-center gap-1.5">
                       <h3 className="text-cyan-200 font-extrabold flex items-center gap-2 uppercase tracking-wider text-xs">
                         <Radio size={15} className="text-cyan-400 animate-pulse shrink-0" />
                         <span>Telemetría Puertos · Real vs Modelo</span>
                       </h3>
+                      <button
+                        type="button"
+                        onClick={() => setActiveInfoTip(activeInfoTip === 'telemetria' ? null : 'telemetria')}
+                        title="¿Qué significan Boya 1514, Hm0, Tp y Meteo 4505?"
+                        aria-label="Explicación de Telemetría Puertos"
+                        className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[9.5px] font-black border transition-colors cursor-pointer shrink-0 ${
+                          activeInfoTip === 'telemetria'
+                            ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                            : 'bg-cyan-950/80 text-cyan-300 border-cyan-600/70 hover:bg-cyan-400 hover:text-slate-950'
+                        }`}
+                      >
+                        i
+                      </button>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
@@ -7138,6 +7358,25 @@ export default function App() {
                       </span>
                     </div>
                   </div>
+
+                  {activeInfoTip === 'telemetria' && (
+                    <div className="p-3 rounded-xl bg-slate-950/90 border border-cyan-500/40 text-[11px] text-slate-200 flex items-start justify-between gap-3 animate-in fade-in duration-200">
+                      <div className="space-y-1 leading-snug">
+                        <strong className="text-cyan-300 block">💡 Cómo interpretar estos sensores reales:</strong>
+                        <p><strong className="text-white">• Boya 1514 y Hm0:</strong> boya oficial en mar abierto (por eso marca más ola que <em>Orilla est.</em>). <strong>Hm0</strong> es la altura media significativa de las olas.</p>
+                        <p><strong className="text-white">• Periodo (Tp / Tm):</strong> segundos entre crestas de ola (&lt;4s mar corto/picado; 4–6.5s ola media; &gt;6.5s mar de fondo con más empuje).</p>
+                        <p><strong className="text-white">• Meteo 4505:</strong> estación meteorológica del Dique de Levante del Puerto que mide el viento y la temperatura real del aire.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveInfoTip(null)}
+                        className="text-cyan-300 hover:text-white font-black px-1 cursor-pointer shrink-0"
+                        aria-label="Cerrar explicación"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  )}
 
                   {showPuertosIframe ? (
                     <div className="w-full h-[290px] rounded-xl overflow-hidden border border-slate-700/60 shadow-inner bg-slate-950">
@@ -7165,15 +7404,22 @@ export default function App() {
 
                       <div className="bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/70">
                         <span className="text-[9px] font-bold text-slate-400 uppercase block">Periodo (Tp / Tm)</span>
-                        <strong className="text-lg font-black text-indigo-300 block mt-0.5">
-                          {activeBuoyReading && activeBuoyReading.periodo
-                            ? `${activeBuoyReading.periodo}s`
-                            : '—'}
-                        </strong>
+                        <div className="flex items-baseline gap-1.5 flex-wrap mt-0.5">
+                          <strong className="text-lg font-black text-indigo-300">
+                            {activeBuoyReading && activeBuoyReading.periodo
+                              ? `${activeBuoyReading.periodo}s`
+                              : '—'}
+                          </strong>
+                          {activeBuoyReading?.periodo && getPeriodHumanLabel(activeBuoyReading.periodo) && (
+                            <span className="text-[9px] font-bold text-indigo-200/80">
+                              · {getPeriodHumanLabel(activeBuoyReading.periodo)}
+                            </span>
+                          )}
+                        </div>
                         <span className="text-[9.5px] text-amber-300/95 font-bold block mt-0.5 truncate">
-                          Dir: {activeBuoyReading && activeBuoyReading.dirOleaje !== null
-                            ? `${getWindDirection(activeBuoyReading.dirOleaje)} (${Math.round(activeBuoyReading.dirOleaje)}°)`
-                            : '—'}
+                          {activeBuoyReading && activeBuoyReading.dirOleaje !== null
+                            ? `Viene del ${getWindDirection(activeBuoyReading.dirOleaje)} (${Math.round(activeBuoyReading.dirOleaje)}°)`
+                            : 'Dirección: —'}
                         </span>
                       </div>
 
@@ -7203,7 +7449,7 @@ export default function App() {
                         </span>
                       </div>
 
-                      {/* Viento Real en Dique de Levante Sur (Meteo 4505 - ancho completo, sin recorte) */}
+                      {/* Viento Real en Dique de Levante Sur (Meteo 4505 - ancho completo con km/h y sin recorte) */}
                       <div className="col-span-2 lg:col-span-4 bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
                         <div className="flex items-center gap-2 flex-wrap">
                           <div className="flex items-center gap-1.5">
@@ -7212,10 +7458,10 @@ export default function App() {
                           </div>
                           <strong className="text-xs font-black text-cyan-300 leading-snug">
                             {activeBuoyReading && activeBuoyReading.vientoNudos !== null
-                              ? `${activeBuoyReading.vientoNudos} kts (${activeBuoyReading.vientoMs ? activeBuoyReading.vientoMs : Math.round(activeBuoyReading.vientoNudos / 1.944 * 10)/10} m/s)`
+                              ? `${activeBuoyReading.vientoNudos} kts · ${Math.round(Number(activeBuoyReading.vientoNudos) * 1.852)} km/h (${activeBuoyReading.vientoMs ? activeBuoyReading.vientoMs : Math.round(activeBuoyReading.vientoNudos / 1.944 * 10)/10} m/s)`
                               : '— (Sin señal reciente >2h)'}
                             {activeBuoyReading && activeBuoyReading.dirViento !== null && activeBuoyReading.dirViento !== undefined
-                              ? ` · ${getWindDirection(Number(activeBuoyReading.dirViento))} (${Math.round(Number(activeBuoyReading.dirViento))}°)`
+                              ? ` · Viene del ${getWindDirection(Number(activeBuoyReading.dirViento))} (${Math.round(Number(activeBuoyReading.dirViento))}°)`
                               : ''}
                           </strong>
                         </div>
@@ -7241,17 +7487,20 @@ export default function App() {
                         })()}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveTab('comparison');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
-                      className="text-[11px] font-extrabold text-indigo-200 hover:text-white bg-indigo-900/60 hover:bg-indigo-800/80 border border-indigo-500/40 px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0"
-                    >
-                      <Anchor size={13} className="text-cyan-300" />
-                      <span>Boya vs Previsiones</span>
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[10px] text-slate-400 font-medium">Auditoría de modelos:</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('comparison');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="text-[11px] font-extrabold text-indigo-200 hover:text-white bg-indigo-900/60 hover:bg-indigo-800/80 border border-indigo-500/40 px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0"
+                      >
+                        <Anchor size={13} className="text-cyan-300" />
+                        <span>Boya vs Previsiones</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
@@ -7450,8 +7699,8 @@ export default function App() {
                                     </span>
                                   )}
                                 </div>
-                                <span className="text-[9px] font-semibold text-slate-400 block uppercase tracking-wide">
-                                  P: {hour.period}s
+                                <span className="text-[9px] font-semibold text-slate-400 block tracking-wide">
+                                  Per. {hour.period}s
                                 </span>
                               </div>
 
@@ -7651,13 +7900,13 @@ export default function App() {
                                   <div>
                                     {activeInfoTip === 'energia' ? (
                                       <>
-                                        <strong className="text-blue-900 block mb-0.5">💡 Periodo (Tp) y Energía (kJ)</strong>
-                                        <span>El periodo (Tp) son los segundos entre ola y ola: por debajo de 5 s es mar de viento corto; por encima de 6 s es mar de fondo más ordenado pero con mayor empuje. La energía (kJ) combina altura y periodo para medir la fuerza real de la rompiente.</span>
+                                        <strong className="text-blue-900 block mb-0.5">💡 Periodo (Tp), Energía (kJ) y Coeficiente (×)</strong>
+                                        <span>El periodo (Tp) son los segundos entre ola y ola: por debajo de 4 s es mar de viento corto; por encima de 6.5 s es mar de fondo más ordenado pero con mayor empuje. La energía (kJ) y su coeficiente (×) miden cuánto se amplifica la fuerza real de la rompiente al combinarse altura y periodo.</span>
                                       </>
                                     ) : (
                                       <>
-                                        <strong className="text-blue-900 block mb-0.5">💡 Deriva lateral y Resaca</strong>
-                                        <span>La deriva es la corriente paralela a la playa que te desplaza lateralmente mientras nadas. La resaca es el reflujo de agua hacia dentro en la rompiente. Regla de oro: empieza siempre nadando en contra de la deriva para volver descansado a favor.</span>
+                                        <strong className="text-blue-900 block mb-0.5">💡 Deriva lateral, Resaca y Confianza</strong>
+                                        <span>La deriva es la corriente paralela a la playa que te desplaza lateralmente mientras nadas; la resaca es el reflujo de agua hacia dentro en la rompiente. La etiqueta de <strong>Confianza (Alta / Media / Baja)</strong> indica cuánto coinciden entre sí ola, viento y corriente satelital. Regla de oro: empieza siempre nadando en contra de la deriva para volver a favor.</span>
                                       </>
                                     )}
                                   </div>
@@ -7697,7 +7946,9 @@ export default function App() {
                                         <div className="sm:order-1">
                                           <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wide block">Índice UV</span>
                                           <span className={`font-black text-sm ${hour.uv >= 6 ? 'text-amber-600' : 'text-slate-700'}`}>
-                                            {hour.uv === '-' || hour.uv === undefined || hour.uv === null ? '-' : Number(hour.uv).toFixed(1)}
+                                            {hour.uv === '-' || hour.uv === undefined || hour.uv === null
+                                              ? '-'
+                                              : `${Number(hour.uv).toFixed(1)}${getUvHumanLabel(hour.uv) ? ` · ${getUvHumanLabel(hour.uv)}` : ''}`}
                                           </span>
                                         </div>
                                       )}
@@ -7766,147 +8017,231 @@ export default function App() {
               )}
                 </div>
 
-                {/* 2C. DEBAJO DE EVOLUCIÓN DEL MAR (HITO 53.5): Playa, Clima y Entorno + Socorrista Virtual IA */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                {/* 2C. DEBAJO DE EVOLUCIÓN DEL MAR (HITO 53.6): Playa, Clima y Entorno (2 cols internas en PC, 0 huecos) + Socorrista Virtual IA a ancho completo */}
+                <div className="space-y-5">
                   {/* FUSIÓN B: PLAYA, CLIMA Y ENTORNO MARINO (Sol + Calidad Agua + Medusas/Oceanaria + Mareas — 0 DATOS PERDIDOS) */}
-                  <div className="lg:col-span-7">
-                    {(() => {
-                      const beachWeather = getDayBeachWeatherSummary(currentDayData.hourly);
-                      return (
-                        <div className={`bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3.5 ${isClimateDown ? 'opacity-70' : ''}`}>
-                          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-                            <div className="flex items-center gap-2">
-                              <div className="p-1.5 rounded-xl bg-amber-50 text-amber-600 border border-amber-200/70 shrink-0">
-                                <Sun size={16} />
-                              </div>
-                              <div>
-                                <h3 className="text-xs font-black text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
-                                  <span>Playa, Clima y Entorno</span>
-                                  <span className="text-[10px] text-amber-800 bg-amber-100/90 px-2 py-0.5 rounded-full font-bold">
-                                    {currentDayData.dayLabel.split(' ')[0]}
-                                  </span>
-                                </h3>
-                                <p className="text-[10px] text-slate-400 font-medium">Sol, paseo, calidad del agua, medusas y mareas</p>
-                              </div>
+                  {(() => {
+                    const beachWeather = getDayBeachWeatherSummary(currentDayData.hourly);
+                    const tideExtremes = currentDayData?.tides?.extremes || [];
+                    const tideHeights = tideExtremes.map(t => Number(t.height)).filter(n => Number.isFinite(n));
+                    const tideAmplitude = tideHeights.length >= 2
+                      ? Math.max(...tideHeights) - Math.min(...tideHeights)
+                      : null;
+                    return (
+                      <div className={`bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4 ${isClimateDown ? 'opacity-70' : ''}`}>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                          <div className="flex items-center gap-2">
+                            <div className="p-1.5 rounded-xl bg-amber-50 text-amber-600 border border-amber-200/70 shrink-0">
+                              <Sun size={16} />
                             </div>
-                            {beachWeather?.beachComfort && (
-                              <span className={`px-2.5 py-1 rounded-xl border text-[10.5px] font-extrabold flex items-center gap-1 shrink-0 ${beachWeather.beachComfort.badge}`}>
-                                <span>{beachWeather.beachComfort.icon}</span>
-                                <span>{beachWeather.beachComfort.title}</span>
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Bloque 1: Clima en Arena (antiguo Día de Playa, Sol y Paseo) */}
-                          {beachWeather && (
-                            <div className="grid grid-cols-2 gap-2 text-left">
-                              <div className="bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/70 flex items-center gap-2">
-                                <span className="text-xl shrink-0 leading-none">{beachWeather.dominantIcon}</span>
-                                <div className="min-w-0">
-                                  <span className="text-[8px] font-bold text-slate-400 uppercase block">Cielo · UV Máx {beachWeather.maxUv}</span>
-                                  <span className="text-xs font-black text-slate-800 block leading-snug" title={beachWeather.dominantWeather}>{beachWeather.dominantWeather}</span>
-                                </div>
-                              </div>
-
-                              <div className="bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/70 flex items-center gap-2">
-                                <span className="text-lg shrink-0 leading-none">🌡️</span>
-                                <div className="min-w-0">
-                                  <span className="text-[8px] font-bold text-slate-400 uppercase block">Temp. Aire</span>
-                                  <span className="text-xs font-black text-orange-700 block">
-                                    {beachWeather.minTemp}°C <span className="text-slate-400 font-medium">a</span> {beachWeather.maxTemp}°C
-                                  </span>
-                                </div>
-                              </div>
-
-                              <div className="bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/70 flex items-center gap-2">
-                                <span className="text-lg shrink-0 leading-none">🌧️</span>
-                                <div className="min-w-0">
-                                  <span className="text-[8px] font-bold text-slate-400 uppercase block">Lluvia</span>
-                                  <span className={`text-xs block leading-snug ${beachWeather.rainBadge}`}>
-                                    {beachWeather.maxRainProb > 0 ? `${beachWeather.maxRainProb}% prob.` : 'Sin lluvia (0%)'}
-                                  </span>
-                                  <span className="text-[9px] text-slate-400 font-medium block">
-                                    {Number(beachWeather.totalRainMm) > 0 ? `${beachWeather.totalRainMm} mm acum.` : 'Día seco'}
-                                  </span>
-                                </div>
-                              </div>
-
-                              <div className="bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/70 flex items-center gap-2">
-                                <span className="text-lg shrink-0 leading-none">💨</span>
-                                <div className="min-w-0">
-                                  <span className="text-[8px] font-bold text-slate-400 uppercase block">Viento en Playa</span>
-                                  <span className="text-xs font-black text-slate-800 block leading-snug">
-                                    Hasta {beachWeather.maxWindKmh} km/h
-                                  </span>
-                                  <span className="text-[9px] text-slate-400 font-medium block">
-                                    Rachas: {beachWeather.maxGustKmh} km/h
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Bloque 2: Calidad del Agua */}
-                          <div className="pt-2 border-t border-slate-100 space-y-1.5">
-                            <div className="flex justify-between items-center">
-                              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
-                                <TestTubes size={14} className={isClimateDown ? 'text-slate-400' : 'text-emerald-500'}/> Calidad del Agua
-                              </span>
-                              <span className="text-[9.5px] text-slate-400 font-medium">Satélite + Deriva</span>
-                            </div>
-                            <div className={`flex flex-col p-2.5 rounded-xl border ${currentDayData.waterQuality.bgColor}`}>
-                              <div className="flex justify-between items-center mb-0.5">
-                                <span className={`font-black uppercase text-xs ${currentDayData.waterQuality.color}`}>
-                                  {currentDayData.waterQuality.status}
+                            <div>
+                              <h3 className="text-xs font-black text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
+                                <span>Playa, Clima y Entorno</span>
+                                <span className="text-[10px] text-amber-800 bg-amber-100/90 px-2 py-0.5 rounded-full font-bold">
+                                  {currentDayData.dayLabel.split(' ')[0]}
                                 </span>
-                                {currentDayData.waterQuality.status === "Riesgo Alto" && <AlertTriangle size={15} className="text-red-500" />}
+                              </h3>
+                              <p className="text-[10px] text-slate-400 font-medium">Sol, paseo, calidad del agua, medusas y mareas</p>
+                            </div>
+                          </div>
+                          {beachWeather?.beachComfort && (
+                            <span className={`px-2.5 py-1 rounded-xl border text-[10.5px] font-extrabold flex items-center gap-1 shrink-0 ${beachWeather.beachComfort.badge}`}>
+                              <span>{beachWeather.beachComfort.icon}</span>
+                              <span>{beachWeather.beachComfort.title}</span>
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Layout 2 columnas internas en PC (izq: Clima + Agua + Medusas · der: Mareas), 1 columna limpia en Móvil */}
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                          {/* Subcolumna izquierda (7 cols en PC): Clima en Arena + Calidad + Medusas */}
+                          <div className="lg:col-span-7 space-y-3.5">
+                            {/* Bloque 1: Clima en Arena */}
+                            {beachWeather && (
+                              <div className="grid grid-cols-2 gap-2 text-left">
+                                <div className="bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/70 flex items-center gap-2">
+                                  <span className="text-xl shrink-0 leading-none">{beachWeather.dominantIcon}</span>
+                                  <div className="min-w-0">
+                                    <span className="text-[8px] font-bold text-slate-400 uppercase block">
+                                      Cielo · UV Máx {beachWeather.maxUv}{getUvHumanLabel(beachWeather.maxUv) ? ` (${getUvHumanLabel(beachWeather.maxUv)})` : ''}
+                                    </span>
+                                    <span className="text-xs font-black text-slate-800 block leading-snug" title={beachWeather.dominantWeather}>{beachWeather.dominantWeather}</span>
+                                  </div>
+                                </div>
+
+                                <div className="bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/70 flex items-center gap-2">
+                                  <span className="text-lg shrink-0 leading-none">🌡️</span>
+                                  <div className="min-w-0">
+                                    <span className="text-[8px] font-bold text-slate-400 uppercase block">Temp. Aire</span>
+                                    <span className="text-xs font-black text-orange-700 block">
+                                      {beachWeather.minTemp}°C <span className="text-slate-400 font-medium">a</span> {beachWeather.maxTemp}°C
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/70 flex items-center gap-2">
+                                  <span className="text-lg shrink-0 leading-none">🌧️</span>
+                                  <div className="min-w-0">
+                                    <span className="text-[8px] font-bold text-slate-400 uppercase block">Lluvia</span>
+                                    <span className={`text-xs block leading-snug ${beachWeather.rainBadge}`}>
+                                      {beachWeather.maxRainProb > 0 ? `${beachWeather.maxRainProb}% prob.` : 'Sin lluvia (0%)'}
+                                    </span>
+                                    <span className="text-[9px] text-slate-400 font-medium block">
+                                      {Number(beachWeather.totalRainMm) > 0 ? `${beachWeather.totalRainMm} mm acum.` : 'Día seco'}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/70 flex items-center gap-2">
+                                  <span className="text-lg shrink-0 leading-none">💨</span>
+                                  <div className="min-w-0">
+                                    <span className="text-[8px] font-bold text-slate-400 uppercase block">Viento en Playa</span>
+                                    <span className="text-xs font-black text-slate-800 block leading-snug">
+                                      Hasta {beachWeather.maxWindKmh} km/h
+                                    </span>
+                                    <span className="text-[9px] text-slate-400 font-medium block">
+                                      Rachas: {beachWeather.maxGustKmh} km/h
+                                    </span>
+                                  </div>
+                                </div>
                               </div>
-                              <span className="text-[11px] font-medium text-slate-600 leading-snug">
-                                {currentDayData.waterQuality.desc}
-                              </span>
+                            )}
+
+                            {/* Bloque 2: Calidad del Agua */}
+                            <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                              <div className="flex justify-between items-center gap-2">
+                                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
+                                  <TestTubes size={14} className={isClimateDown ? 'text-slate-400' : 'text-emerald-500'}/> Calidad del Agua
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveInfoTip(activeInfoTip === 'aguaMedusas' ? null : 'aguaMedusas')}
+                                    title="¿Cómo se estiman la calidad del agua y las medusas (Oceanaria)?"
+                                    aria-label="Explicación de Calidad del Agua y Medusas"
+                                    className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[9.5px] font-black border transition-colors cursor-pointer shrink-0 ${
+                                      activeInfoTip === 'aguaMedusas'
+                                        ? 'bg-emerald-600 text-white border-emerald-600'
+                                        : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-emerald-50 hover:text-emerald-700'
+                                    }`}
+                                  >
+                                    i
+                                  </button>
+                                </span>
+                                <span className="text-[9.5px] text-slate-400 font-medium">Satélite + Deriva</span>
+                              </div>
+                              {activeInfoTip === 'aguaMedusas' && (
+                                <div className="p-2.5 rounded-xl bg-emerald-50/90 border border-emerald-200 text-[11px] text-slate-700 flex items-start justify-between gap-2 animate-in fade-in duration-200">
+                                  <div className="leading-snug space-y-0.5">
+                                    <strong className="text-emerald-900 block">💡 Calidad del Agua y Medusas:</strong>
+                                    <span>La calidad cruza lluvias recientes (escorrentías de arroyos) y viento/deriva. <strong>Oceanaria</strong> es la red ciudadana y científica de avistamientos reales de medusas en Málaga.</span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveInfoTip(null)}
+                                    className="text-emerald-700 hover:text-emerald-900 font-black px-1 cursor-pointer shrink-0"
+                                    aria-label="Cerrar explicación"
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              )}
+                              <div className={`flex flex-col p-2.5 rounded-xl border ${currentDayData.waterQuality.bgColor}`}>
+                                <div className="flex justify-between items-center mb-0.5">
+                                  <span className={`font-black uppercase text-xs ${currentDayData.waterQuality.color}`}>
+                                    {currentDayData.waterQuality.status}
+                                  </span>
+                                  {currentDayData.waterQuality.status === "Riesgo Alto" && <AlertTriangle size={15} className="text-red-500" />}
+                                </div>
+                                <span className="text-[11px] font-medium text-slate-600 leading-snug">
+                                  {currentDayData.waterQuality.desc}
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Bloque 3: Medusas (conservando enlace a Oceanaria) */}
+                            <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                              <div className="flex justify-between items-center">
+                                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
+                                  <AlertCircle size={14} className={isClimateDown ? 'text-slate-400' : 'text-purple-500'}/> Medusas
+                                </span>
+                                <span className="text-[9.5px] text-slate-400 font-medium">Algoritmo</span>
+                              </div>
+                              <div className={`flex justify-between items-center p-2.5 rounded-xl border ${currentDayData.jellyfish.bgColor}`}>
+                                <span className={`font-black uppercase text-xs ${currentDayData.jellyfish.color}`}>
+                                  {currentDayData.jellyfish.risk.includes("Dato") ? currentDayData.jellyfish.risk : `Nivel ${currentDayData.jellyfish.risk}`}
+                                </span>
+                                <a href="https://oceanaria.es/" target="_blank" rel="noreferrer" className="text-xs font-bold text-blue-600 hover:text-blue-800 underline underline-offset-2 text-right">
+                                  Oceanaria ↗
+                                </a>
+                              </div>
                             </div>
                           </div>
 
-                          {/* Bloque 3: Medusas (conservando enlace a Oceanaria) */}
-                          <div className="pt-2 border-t border-slate-100 space-y-1.5">
-                            <div className="flex justify-between items-center">
-                              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
-                                <AlertCircle size={14} className={isClimateDown ? 'text-slate-400' : 'text-purple-500'}/> Medusas
-                              </span>
-                              <span className="text-[9.5px] text-slate-400 font-medium">Algoritmo</span>
-                            </div>
-                            <div className={`flex justify-between items-center p-2.5 rounded-xl border ${currentDayData.jellyfish.bgColor}`}>
-                              <span className={`font-black uppercase text-xs ${currentDayData.jellyfish.color}`}>
-                                {currentDayData.jellyfish.risk.includes("Dato") ? currentDayData.jellyfish.risk : `Nivel ${currentDayData.jellyfish.risk}`}
-                              </span>
-                              <a href="https://oceanaria.es/" target="_blank" rel="noreferrer" className="text-xs font-bold text-blue-600 hover:text-blue-800 underline underline-offset-2 text-right">
-                                Oceanaria ↗
-                              </a>
-                            </div>
-                          </div>
-
-                          {/* Bloque 4: Mareas (conservando estado actual + Pleamar/Bajamar con altura) */}
-                          <div className="pt-2 border-t border-slate-100 space-y-2">
-                            <div className="flex justify-between items-center">
+                          {/* Subcolumna derecha (5 cols en PC): Mareas (con amplitud humana + Pleamar/Bajamar traducidos + (i) sobre alturas negativas) */}
+                          <div className="lg:col-span-5 pt-2 lg:pt-0 border-t lg:border-t-0 lg:border-l border-slate-100 lg:pl-4 space-y-2.5">
+                            <div className="flex justify-between items-center gap-2">
                               <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
                                 <Waves size={14} className={isClimateDown ? 'text-slate-400' : 'text-blue-500'}/> Mareas
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveInfoTip(activeInfoTip === 'mareas' ? null : 'mareas')}
+                                  title="¿Por qué las alturas de marea pueden salir negativas?"
+                                  aria-label="Explicación de Mareas"
+                                  className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[9.5px] font-black border transition-colors cursor-pointer shrink-0 ${
+                                    activeInfoTip === 'mareas'
+                                      ? 'bg-blue-600 text-white border-blue-600'
+                                      : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-blue-50 hover:text-blue-700'
+                                  }`}
+                                >
+                                  i
+                                </button>
                               </span>
                               <span className="text-[9.5px] text-slate-400 font-medium">Satélite + REDMAR</span>
                             </div>
+
+                            {activeInfoTip === 'mareas' && (
+                              <div className="p-2.5 rounded-xl bg-blue-50/90 border border-blue-200 text-[11px] text-slate-700 flex items-start justify-between gap-2 animate-in fade-in duration-200">
+                                <div className="leading-snug">
+                                  <strong className="text-blue-900 block mb-0.5">💡 ¿Por qué salen metros en negativo?</strong>
+                                  <span>Las cotas se miden respecto al <em>nivel medio del mar</em>; con anticiclón (alta presión) el mar baja unos centímetros por debajo de 0. En Málaga la marea es suave (~30–60 cm entre Pleamar y Bajamar).</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveInfoTip(null)}
+                                  className="text-blue-600 hover:text-blue-800 font-black px-1 cursor-pointer shrink-0"
+                                  aria-label="Cerrar explicación"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            )}
+
                             {currentDayData?.tides?.currentState && (
-                              <div className="flex items-center justify-between p-2 rounded-xl border border-blue-100 bg-blue-50/50">
+                              <div className="flex items-center justify-between p-2 rounded-xl border border-blue-100 bg-blue-50/50 gap-2">
                                 <span className="text-[10px] font-bold text-slate-500">Estado actual:</span>
                                 <span className="text-[10px] font-black text-blue-700 bg-blue-100 px-2 py-0.5 rounded-full">
                                   {currentDayData.tides.currentState}
                                 </span>
                               </div>
                             )}
+
+                            {tideAmplitude !== null && (
+                              <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl border border-slate-200/80 bg-slate-50 text-[10px] font-semibold text-slate-600">
+                                <span>Desnivel hoy:</span>
+                                <strong className="text-slate-800">
+                                  ~{tideAmplitude.toFixed(2)}m ({tideAmplitude < 0.35 ? 'marea muy suave' : tideAmplitude < 0.65 ? 'marea suave' : 'marea viva'})
+                                </strong>
+                              </div>
+                            )}
+
                             <div className="grid grid-cols-2 gap-2 text-center">
-                              {currentDayData?.tides?.extremes && currentDayData.tides.extremes.length > 0 ? (
-                                currentDayData.tides.extremes.map((t, idx) => (
+                              {tideExtremes.length > 0 ? (
+                                tideExtremes.map((t, idx) => (
                                   <div key={idx} className="bg-slate-50 border border-slate-100 p-2 rounded-xl flex flex-col justify-center">
                                     <span className={`text-[9px] font-black uppercase tracking-wide ${t.type === 'Pleamar' ? 'text-indigo-600' : 'text-slate-500'}`}>
                                       {t.type === 'Pleamar' ? '📈 Pleamar' : '📉 Bajamar'}
+                                    </span>
+                                    <span className="text-[8.5px] font-semibold text-slate-400">
+                                      {t.type === 'Pleamar' ? 'Marea alta' : 'Marea baja'}
                                     </span>
                                     <span className="text-xs font-black text-slate-700 mt-0.5">{t.time}</span>
                                     <span className="text-[9px] font-bold text-slate-400">{t.height.toFixed(2)}m</span>
@@ -7920,14 +8255,12 @@ export default function App() {
                             </div>
                           </div>
                         </div>
-                      );
-                    })()}
-                  </div>
+                      </div>
+                    );
+                  })()}
 
-                  {/* Socorrista Virtual IA (junto a Playa/Clima en PC y justo debajo en Móvil) */}
-                  <div className="lg:col-span-5">
-                    {renderVirtualLifeguardCard()}
-                  </div>
+                  {/* Socorrista Virtual IA a ancho completo (remate limpio en PC sin huecos + justo debajo en Móvil) */}
+                  {renderVirtualLifeguardCard()}
                 </div>
 
               </div>
