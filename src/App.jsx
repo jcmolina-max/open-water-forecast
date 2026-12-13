@@ -46,13 +46,13 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 52.4b - Push Inteligente 5 Días Alineado 100% con App)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.1 - UX: 16h Completas 06-21h + Traducción Simultánea + Micro-ayudas)
 const APP_BUILD_INFO = {
-  version: "v9.4.52-4b",
-  hito: "HITO_52_4",
-  nombreHito: "Push Inteligente 5 Días (Opción C) + Resumen Oportunidades",
+  version: "v9.4.53-1",
+  hito: "HITO_53_1",
+  nombreHito: "UX 53.1: 16h Completas + Traducción Simultánea + Micro-ayudas (i)",
   rama: "MEJORAS",
-  fechaBuild: "2026-12-09"
+  fechaBuild: "2026-12-13"
 };
 
 const APPS_SCRIPT_WEBHOOK = "https://script.google.com/macros/s/AKfycbxj05C1DArK4ZQyQ16NNXlLnCWVbPdpLMz4TUOXhyA-6IEpALmofqfRzQ3fR7oJBsgd/exec";
@@ -2886,7 +2886,69 @@ export default function App() {
   // Estados de calibración y administración (Fase 2)
   const [activeTab, setActiveTab] = useState('forecast'); // 'forecast' | 'comparison'
   const [expandedHourIdx, setExpandedHourIdx] = useState(null);
+  const [activeInfoTip, setActiveInfoTip] = useState(null); // Hito 53.1: 'orientacion' | 'energia' | 'deriva' | null
   const [viewMode, setViewMode] = useState('table'); // 'table' | 'chart'
+
+  // HITO 53.1: Helpers de Traducción Simultánea (mantienen 100% de los datos técnicos + etiqueta humana clara)
+  const getWaveHumanLabel = (swellH) => {
+    const h = Number(swellH);
+    if (!Number.isFinite(h)) return '';
+    if (h <= 0.18) return 'Mar plato';
+    if (h <= 0.28) return 'Olas pequeñas';
+    if (h <= 0.40) return 'Olas suaves';
+    if (h <= 0.55) return 'Rompiente molesta';
+    return 'Mar duro';
+  };
+
+  const getScoreHumanLabel = (score, localRule) => {
+    if (localRule === 'Tormenta ⚡') return 'Tormenta';
+    if (localRule === 'Niebla 🌫️') return 'Niebla';
+    const s = Number(score);
+    if (!Number.isFinite(s)) return '';
+    if (s >= 90) return 'Excelente';
+    if (s >= 75) return 'Muy bueno';
+    if (s > 70) return 'Bueno';
+    if (s >= 55) return 'Algo movido';
+    if (s > 40) return 'Agitado';
+    return 'No recomendado';
+  };
+
+  const getFacingCardinal = (deg) => {
+    const d = ((Number(deg || 0) % 360) + 360) % 360;
+    const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'];
+    return dirs[Math.round(d / 22.5) % 16];
+  };
+
+  const getHourlyTacticSummary = (hour) => {
+    if (!hour) return '';
+    if (hour.localRule === 'Tormenta ⚡') {
+      return 'Riesgo de tormenta eléctrica: no entres al agua bajo ningún concepto.';
+    }
+    const hVal = Number(hour.swellH || 0);
+    const waveLabel = getWaveHumanLabel(hVal).toLowerCase();
+    const parts = [];
+    if (hour.hourScore >= 85) {
+      parts.push(`Condiciones muy cómodas (${hour.swellH}m, ${waveLabel})`);
+    } else if (hour.hourScore > 70) {
+      parts.push(`Nado agradable (${hour.swellH}m, ${waveLabel})`);
+    } else if (hour.hourScore > 40) {
+      parts.push(`Precaución en la entrada (${hour.swellH}m, ${waveLabel})`);
+    } else {
+      parts.push(`Mar exigente (${hour.swellH}m, ${waveLabel}): solo nadadores muy experimentados o evitar el baño`);
+    }
+    if (hour.ripRisk === 'Alta') {
+      parts.push('resaca fuerte en orilla');
+    } else if (hour.ripRisk === 'Moderada') {
+      parts.push('resaca moderada');
+    } else if (hour.hourScore >= 75) {
+      parts.push('sin resaca');
+    }
+    const baseText = `${parts.join(' · ')}.`;
+    if (hour.drift?.tactica) {
+      return `${baseText} ${hour.drift.tactica}`;
+    }
+    return baseText;
+  };
   const [totalVisits, setTotalVisits] = useState(0);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const [adminPin, setAdminPin] = useState('');
@@ -7000,40 +7062,74 @@ export default function App() {
               {/* PANEL DERECHO: Tabla de previsiones */}
               <div className="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-fit">
                 
-                <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center bg-slate-50/50 gap-4">
-                  <div className="flex items-center gap-2.5 flex-wrap">
-                    <h3 className="font-black text-slate-800 text-base sm:text-lg flex items-center gap-1.5">
-                      <span>{selectedDay === 0 ? "Registro de ayer" : "Evolución del mar"}</span>
-                      <span className="text-indigo-600 font-extrabold">— 🏖️ {BEACHES[selectedBeach]?.name.split(',')[0]}</span>
-                    </h3>
-                    <span className="text-[10px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200/80 px-2 py-0.5 rounded-full flex items-center gap-1">
-                      <Compass size={10} className="text-indigo-500" />
-                      Facing {BEACHES[selectedBeach]?.facing}º
-                    </span>
+                <div className="p-5 border-b border-slate-100 bg-slate-50/50 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <h3 className="font-black text-slate-800 text-base sm:text-lg flex items-center gap-1.5">
+                        <span>{selectedDay === 0 ? "Registro de ayer" : "Evolución del mar"}</span>
+                        <span className="text-indigo-600 font-extrabold">— 🏖️ {BEACHES[selectedBeach]?.name.split(',')[0]}</span>
+                      </h3>
+                      <span className="text-[10.5px] font-extrabold bg-indigo-50 text-indigo-700 border border-indigo-200/80 pl-2.5 pr-1.5 py-0.5 rounded-full inline-flex items-center gap-1.5">
+                        <Compass size={11} className="text-indigo-500 shrink-0" />
+                        <span>
+                          Orientación costa: {getFacingCardinal(BEACHES[selectedBeach]?.facing)} ({BEACHES[selectedBeach]?.facing}º)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setActiveInfoTip(activeInfoTip === 'orientacion' ? null : 'orientacion')}
+                          title="¿Qué significa Orientación de la costa (antes Facing)?"
+                          aria-label="Explicación de Orientación de la costa"
+                          className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[9.5px] font-black border transition-colors cursor-pointer ${
+                            activeInfoTip === 'orientacion'
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white text-indigo-700 border-indigo-300 hover:bg-indigo-100'
+                          }`}
+                        >
+                          i
+                        </button>
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+                      {/* Botones Switcher de Vista */}
+                      <div className="bg-slate-100 p-0.5 rounded-lg border border-slate-200/50 flex gap-0.5 text-[10px] font-bold">
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('table')}
+                          className={`px-2.5 py-1 rounded transition-all cursor-pointer ${viewMode === 'table' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                        >
+                          Tabla (06–21h) 📋
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('chart')}
+                          className={`px-2.5 py-1 rounded transition-all cursor-pointer ${viewMode === 'chart' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                        >
+                          Gráfico 📈
+                        </button>
+                      </div>
+
+                      <span className={`text-xs px-3 py-1.5 rounded-full font-bold flex items-center gap-1 shadow-sm shrink-0 ${selectedDay === 0 ? 'bg-slate-200 text-slate-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                        <CalendarDays size={14}/> {currentDayData.dayLabel.split(' ')[0]}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
-                    {/* Botones Switcher de Vista */}
-                    <div className="bg-slate-100 p-0.5 rounded-lg border border-slate-200/50 flex gap-0.5 text-[10px] font-bold">
+
+                  {activeInfoTip === 'orientacion' && (
+                    <div className="p-3 rounded-xl bg-indigo-50/90 border border-indigo-200 text-xs text-slate-700 flex items-start justify-between gap-3 animate-in fade-in duration-200">
+                      <div>
+                        <strong className="text-indigo-900 block mb-0.5">💡 Orientación de la costa (antes «Facing»): {getFacingCardinal(BEACHES[selectedBeach]?.facing)} ({BEACHES[selectedBeach]?.facing}°)</strong>
+                        <span>Indica hacia qué punto cardinal mira la arena de esta playa. Las olas que llegan de frente a ese rumbo golpean con más fuerza; las laterales o con viento desde tierra se amortiguan.</span>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => setViewMode('table')}
-                        className={`px-2.5 py-1 rounded transition-all cursor-pointer ${viewMode === 'table' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+                        onClick={() => setActiveInfoTip(null)}
+                        className="text-indigo-600 hover:text-indigo-800 font-black px-1 cursor-pointer shrink-0"
+                        aria-label="Cerrar explicación"
                       >
-                        Tabla 📋
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewMode('chart')}
-                        className={`px-2.5 py-1 rounded transition-all cursor-pointer ${viewMode === 'chart' ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
-                      >
-                        Gráfico 📈
+                        ✕
                       </button>
                     </div>
-
-                    <span className={`text-xs px-3 py-1.5 rounded-full font-bold flex items-center gap-1 shadow-sm shrink-0 ${selectedDay === 0 ? 'bg-slate-200 text-slate-700' : 'bg-emerald-100 text-emerald-700'}`}>
-                      <CalendarDays size={14}/> {currentDayData.dayLabel.split(' ')[0]}
-                    </span>
-                  </div>
+                  )}
                 </div>
 
                 {/* BANNER TRAMPA PARA "AYER" */}
@@ -7093,10 +7189,13 @@ export default function App() {
                     <span className="w-[85px] md:w-[140px] text-right pr-6 md:pr-10">Viento</span>
                   </div>
 
-                  {/* Listado en acordeón interactivo (para PC y móvil) */}
-                  <div className="space-y-3 max-h-[800px] overflow-y-auto pr-1">
+                  {/* Listado en acordeón interactivo completo 06:00 a 21:00 (Hito 53.1 - sin recorte max-h) */}
+                  <div className="px-2.5 sm:px-3.5 pb-4 pt-1 space-y-2.5">
                     {currentDayData.hourly.map((hour, idx) => {
                       const isExpanded = expandedHourIdx === idx;
+                      const waveHumanTxt = getWaveHumanLabel(hour.swellH);
+                      const scoreHumanTxt = getScoreHumanLabel(hour.hourScore, hour.localRule);
+                      const tacticBannerTxt = getHourlyTacticSummary(hour);
                       return (
                         <div 
                           key={idx} 
@@ -7106,12 +7205,15 @@ export default function App() {
                         >
                           <button
                             type="button"
-                            onClick={() => setExpandedHourIdx(isExpanded ? null : idx)}
-                            className="w-full px-4 py-3 flex items-center justify-between hover:bg-slate-50/50 transition-colors text-left"
+                            onClick={() => {
+                              setExpandedHourIdx(isExpanded ? null : idx);
+                              setSelectedSpotHourIdx(idx);
+                            }}
+                            className="w-full px-3.5 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between hover:bg-slate-50/50 transition-colors text-left cursor-pointer"
                           >
-                            <div className="flex items-center gap-2 sm:gap-3 flex-grow flex-wrap sm:flex-nowrap">
+                            <div className="flex items-center gap-2 sm:gap-2.5 flex-grow flex-wrap sm:flex-nowrap min-w-0">
                               {/* Hora */}
-                              <span className="font-bold text-slate-800 text-sm md:text-base min-w-[46px]">{hour.time}</span>
+                              <span className="font-bold text-slate-800 text-sm md:text-base min-w-[44px]">{hour.time}</span>
                               
                               {/* Chip Clima + Temperatura (Opción 2) */}
                               {!isClimateDown && (
@@ -7121,15 +7223,15 @@ export default function App() {
                                 </div>
                               )}
 
-                              {/* Score y alerta local */}
-                              <div className="flex items-center gap-1 md:gap-2">
-                                <span className={`inline-flex items-center justify-center px-2 py-0.5 rounded-full font-bold text-[10px] md:text-xs
+                              {/* Score con traducción simultánea y alerta local */}
+                              <div className="flex items-center gap-1 md:gap-2 flex-wrap">
+                                <span className={`inline-flex items-center justify-center px-2.5 py-0.5 rounded-full font-bold text-[10px] md:text-xs
                                   ${hour.hourScore > 70 ? 'bg-emerald-100 text-emerald-700' : 
                                     hour.hourScore > 40 ? 'bg-amber-100 text-amber-700' : 
                                     hour.localRule === "Tormenta ⚡" ? 'bg-yellow-100 text-yellow-700' :
                                     hour.localRule === "Niebla 🌫️" ? 'bg-slate-200 text-slate-600' :
                                     'bg-red-100 text-red-700'}`}>
-                                  Score: {hour.hourScore}
+                                  Score: {hour.hourScore}{scoreHumanTxt ? ` · ${scoreHumanTxt}` : ''}
                                 </span>
                                 {hour.localRule && (
                                   <span className={`text-[8px] md:text-[9px] font-black uppercase tracking-wide px-1.5 py-0.5 rounded ${hour.ruleColor}`}>
@@ -7139,12 +7241,19 @@ export default function App() {
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-3 sm:gap-6 md:gap-8 shrink-0">
-                              {/* Olas */}
-                              <div className="text-right min-w-[65px] md:min-w-[110px]">
-                                <span className={`font-black text-sm md:text-base block ${hour.swellH > 0.8 ? 'text-red-500' : 'text-blue-600'}`}>
-                                  {hour.swellH}m
-                                </span>
+                            <div className="flex items-center gap-2.5 sm:gap-5 md:gap-7 shrink-0">
+                              {/* Olas con traducción simultánea */}
+                              <div className="text-right min-w-[68px] md:min-w-[140px]">
+                                <div className="flex items-baseline justify-end gap-1 flex-wrap">
+                                  <span className={`font-black text-sm md:text-base ${hour.swellH > 0.8 ? 'text-red-500' : 'text-blue-600'}`}>
+                                    {hour.swellH}m
+                                  </span>
+                                  {waveHumanTxt && (
+                                    <span className="text-[10px] font-semibold text-slate-500 hidden sm:inline">
+                                      · {waveHumanTxt}
+                                    </span>
+                                  )}
+                                </div>
                                 <span className="text-[9px] font-semibold text-slate-400 block uppercase tracking-wide">
                                   P: {hour.period}s
                                 </span>
@@ -7152,7 +7261,7 @@ export default function App() {
 
                               {/* Viento */}
                               {!isClimateDown && (
-                                <div className="text-right min-w-[75px] md:min-w-[130px]">
+                                <div className="text-right min-w-[70px] md:min-w-[130px]">
                                   <div className="flex items-baseline justify-end gap-1">
                                     <span className={`font-black text-xs md:text-sm ${hour.windS > 15 ? 'text-amber-500' : 'text-slate-700'}`}>
                                       {hour.windS} kts
@@ -7168,38 +7277,93 @@ export default function App() {
                               )}
 
                               {/* Icono de estado */}
-                              <div className="text-slate-400 pr-1 md:pr-3">
+                              <div className="text-slate-400 pr-0.5 md:pr-2">
                                 {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                               </div>
                             </div>
                           </button>
 
-                          {/* Detalles desplegables (Rejilla de 2 cols en móvil y 4 cols en PC) */}
+                          {/* Detalles desplegables (Hito 53.1: Banner Consejo + 4 tarjetas completas sin huecos + micro-ayudas (i)) */}
                           {isExpanded && (
-                            <div className="px-4 pb-4 pt-2 border-t border-slate-100 bg-slate-50/40 text-xs text-slate-600 space-y-3 animate-in slide-in-from-top-2 duration-200">
-                              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
-                                {/* Tarjeta de Olas & Energía */}
-                                <div className="bg-white p-3 rounded-xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                                  <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wide">Energía y Oleaje</span>
-                                  <div className="mt-1 font-semibold text-slate-700">
-                                    <span className="font-black text-slate-800 text-sm block">{hour.waveEnergy} Kj</span>
-                                    <span className="text-[9px] text-slate-400 block">Coeficiente: ×{hour.energyCoef}</span>
+                            <div className="px-3.5 sm:px-4 pb-4 pt-3 border-t border-slate-100 bg-slate-50/50 text-xs text-slate-600 space-y-3 animate-in slide-in-from-top-2 duration-200">
+                              {/* Banner táctico humano para esta hora */}
+                              {tacticBannerTxt && (
+                                <div className="px-3 py-2.5 rounded-xl bg-blue-50/90 border border-blue-200/80 text-[11.5px] text-slate-800 leading-snug">
+                                  <strong className="text-blue-900">🏊 Consejo para las {hour.time}:</strong>{' '}
+                                  <span>{tacticBannerTxt}</span>
+                                </div>
+                              )}
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-stretch">
+                                {/* Tarjeta 1: Energía y Oleaje (enriquecida con Orilla + Periodo Tp + botón (i)) */}
+                                <div className="bg-white p-3 rounded-xl border border-slate-200/70 shadow-sm flex flex-col gap-2">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wide">🌊 Energía y Oleaje</span>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setActiveInfoTip(activeInfoTip === 'energia' ? null : 'energia');
+                                      }}
+                                      title="¿Qué significan el periodo Tp y la energía kJ?"
+                                      aria-label="Explicación de Energía y Oleaje"
+                                      className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[9.5px] font-black border transition-colors cursor-pointer shrink-0 ${
+                                        activeInfoTip === 'energia'
+                                          ? 'bg-blue-600 text-white border-blue-600'
+                                          : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-blue-50 hover:text-blue-700'
+                                      }`}
+                                    >
+                                      i
+                                    </button>
+                                  </div>
+                                  <div className="space-y-1 font-semibold text-slate-700">
+                                    <div className="text-sm font-black text-slate-800 leading-tight">
+                                      {hour.swellH} m{' '}
+                                      {waveHumanTxt && (
+                                        <span className="text-[11px] font-semibold text-slate-500">({waveHumanTxt})</span>
+                                      )}
+                                    </div>
+                                    <span className="text-[10.5px] text-slate-600 block">
+                                      Periodo Tp: <strong className="text-slate-800">{hour.period} s</strong>
+                                    </span>
+                                    <span className="text-[10.5px] text-slate-600 block">
+                                      Energía: <strong className="text-slate-800">{hour.waveEnergy} kJ</strong>{' '}
+                                      <span className="text-[9.5px] text-slate-400">· Coef. ×{hour.energyCoef}</span>
+                                    </span>
                                     {hour.swellDir != null && !Number.isNaN(Number(hour.swellDir)) && (
-                                      <span className="text-[9px] text-slate-500 block mt-0.5">
-                                        Dirección: {getWindDirection(Number(hour.swellDir))} ({Math.round(Number(hour.swellDir))}°)
+                                      <span className="text-[10px] text-slate-500 block">
+                                        Dirección: <strong className="text-slate-700">{getWindDirection(Number(hour.swellDir))} ({Math.round(Number(hour.swellDir))}°)</strong>
                                       </span>
                                     )}
                                   </div>
                                 </div>
 
-                                {/* Tarjeta de Resaca y Corriente (Hito 52.2: Deriva Vectorial + Nivel de Confianza) */}
-                                <div className="bg-white p-3 rounded-xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                                  <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wide">Corrientes y Resaca</span>
-                                  <div className="mt-1 space-y-1">
+                                {/* Tarjeta 2: Corrientes y Resaca (Hito 52.2 + botón (i) Hito 53.1) */}
+                                <div className="bg-white p-3 rounded-xl border border-slate-200/70 shadow-sm flex flex-col gap-2">
+                                  <div className="flex items-center justify-between gap-1">
+                                    <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wide">🧭 Corrientes y Resaca</span>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setActiveInfoTip(activeInfoTip === 'deriva' ? null : 'deriva');
+                                      }}
+                                      title="¿Qué significan la deriva lateral y la resaca?"
+                                      aria-label="Explicación de Corrientes y Resaca"
+                                      className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[9.5px] font-black border transition-colors cursor-pointer shrink-0 ${
+                                        activeInfoTip === 'deriva'
+                                          ? 'bg-blue-600 text-white border-blue-600'
+                                          : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-blue-50 hover:text-blue-700'
+                                      }`}
+                                    >
+                                      i
+                                    </button>
+                                  </div>
+                                  <div className="space-y-1.5">
                                     <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${hour.ripColor}`}>
                                       Resaca: {hour.ripRisk}
                                     </span>
-                                    <div className={`flex flex-col gap-0.5 px-1.5 py-1 rounded text-[10px] font-bold ${hour.drift.color}`}>
+                                    <div className={`flex flex-col gap-0.5 px-2 py-1.5 rounded-lg text-[10px] font-bold ${hour.drift.color}`}>
                                       <div className="flex items-center gap-1 flex-wrap">
                                         <span>{hour.drift.icon}</span>
                                         <span>{hour.drift.short}</span>
@@ -7211,21 +7375,21 @@ export default function App() {
                                             {hour.drift.confidenceIcon || '🟢'} Confianza {hour.drift.confidence}
                                           </span>
                                           {hour.drift.confidenceReason && (
-                                            <span className="text-[8.5px] font-medium text-slate-500 leading-tight">{hour.drift.confidenceReason}</span>
+                                            <span className="text-[9px] font-medium text-slate-500 leading-tight">{hour.drift.confidenceReason}</span>
                                           )}
                                         </div>
                                       )}
                                       {hour.drift.tactica && (
-                                        <span className="text-[9px] font-normal text-slate-600 block mt-0.5 leading-tight">{hour.drift.tactica}</span>
+                                        <span className="text-[9.5px] font-normal text-slate-600 block mt-0.5 leading-tight">{hour.drift.tactica}</span>
                                       )}
                                     </div>
                                   </div>
                                 </div>
 
-                                {/* Tarjeta de Viento y Confort (Hito 51) */}
-                                <div className="bg-white p-3 rounded-xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                                  <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wide">Viento y Confort</span>
-                                  <div className="mt-1 font-semibold text-slate-700">
+                                {/* Tarjeta 3: Viento y Confort (alineada arriba sin hueco vacío) */}
+                                <div className="bg-white p-3 rounded-xl border border-slate-200/70 shadow-sm flex flex-col gap-2">
+                                  <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wide">💨 Viento y Confort</span>
+                                  <div className="space-y-1 font-semibold text-slate-700">
                                     {isClimateDown ? (
                                       <span className="text-slate-400">—</span>
                                     ) : (
@@ -7234,14 +7398,14 @@ export default function App() {
                                           <span className="font-black text-slate-800 text-sm">{hour.windS} kts</span>
                                           <span className="text-xs font-bold text-slate-500">({hour.windKmh || Math.round(hour.windS * 1.852)} km/h)</span>
                                         </div>
-                                        <span className="text-[9px] text-slate-400 block mt-0.5">
-                                          Rachas: {hour.gust} kts ({hour.gustKmh || Math.round(hour.gust * 1.852)} km/h)
+                                        <span className="text-[10px] text-slate-500 block">
+                                          Rachas: <strong className="text-slate-700">{hour.gust} kts</strong> ({hour.gustKmh || Math.round(hour.gust * 1.852)} km/h)
                                         </span>
-                                        <span className="text-[9px] text-slate-500 block">
+                                        <span className="text-[10px] text-slate-500 block leading-snug">
                                           Procedencia: {getWindDirectionFullName(hour.windDir)} ({hour.windDir}°)
                                         </span>
                                         {hour.windComfort && (
-                                          <span className={`text-[9.5px] font-bold inline-block mt-1.5 px-2 py-0.5 rounded ${hour.windComfort.comfortBg}`}>
+                                          <span className={`text-[10px] font-bold inline-block mt-1 px-2 py-0.5 rounded-md ${hour.windComfort.comfortBg}`}>
                                             {hour.windComfort.comfortText}
                                           </span>
                                         )}
@@ -7250,32 +7414,32 @@ export default function App() {
                                   </div>
                                 </div>
 
-                                {/* Tarjeta de Cielo, Temperatura y Lluvia (Hito 51) */}
-                                <div className="bg-white p-3 rounded-xl border border-slate-100 shadow-sm flex flex-col justify-between">
-                                  <span className="text-[8px] font-bold text-slate-400 uppercase tracking-wide">Cielo, Temp y Lluvia</span>
-                                  <div className="mt-1 font-semibold text-slate-700 flex items-start gap-2.5">
+                                {/* Tarjeta 4: Cielo, Temperatura y Lluvia (alineada arriba y sin truncar el texto del cielo) */}
+                                <div className="bg-white p-3 rounded-xl border border-slate-200/70 shadow-sm flex flex-col gap-2">
+                                  <span className="text-[9px] font-extrabold text-slate-400 uppercase tracking-wide">☀️ Cielo, Temp y Lluvia</span>
+                                  <div className="font-semibold text-slate-700 flex items-start gap-2.5">
                                     {isClimateDown ? (
                                       <span className="text-slate-400">—</span>
                                     ) : (
                                       <>
-                                        <span className="text-2xl shrink-0 mt-0.5" title={hour.weatherMeta?.text || `Nubosidad: ${hour.cloudCover}%`}>
+                                        <span className="text-2xl shrink-0 leading-none mt-0.5" title={hour.weatherMeta?.text || `Nubosidad: ${hour.cloudCover}%`}>
                                           {hour.weatherMeta?.icon || hour.skyIcon}
                                         </span>
-                                        <div className="flex-grow min-w-0">
+                                        <div className="flex-grow min-w-0 space-y-1">
                                           <div className="flex items-center gap-1.5 flex-wrap">
-                                            <span className="font-black text-slate-800 text-xs">
+                                            <span className="font-black text-slate-800 text-sm">
                                               🌡️ {hour.airTemp !== undefined ? `${Math.round(hour.airTemp)}°C` : '-'}
                                             </span>
                                             {hour.apparentTemp !== undefined && Math.round(hour.apparentTemp) !== Math.round(hour.airTemp) && (
-                                              <span className="text-[9px] text-slate-400 font-semibold">
+                                              <span className="text-[10px] text-slate-400 font-semibold">
                                                 (Sens. {Math.round(hour.apparentTemp)}°)
                                               </span>
                                             )}
                                           </div>
-                                          <span className="text-[10px] text-slate-600 font-semibold block truncate mt-0.5">
+                                          <span className="text-[10.5px] text-slate-600 font-semibold block leading-snug">
                                             {hour.weatherMeta?.text || (hour.cloudCover <= 25 ? 'Soleado' : 'Nuboso')} ({hour.cloudCover}% nubes)
                                           </span>
-                                          <span className={`text-[10px] block mt-0.5 font-semibold ${hour.rainProb > 25 ? 'text-blue-600 font-bold' : 'text-slate-500'}`}>
+                                          <span className={`text-[10.5px] block font-semibold leading-snug ${hour.rainProb > 25 ? 'text-blue-600 font-bold' : 'text-slate-500'}`}>
                                             🌧️ Lluvia: {hour.rainProb}% {hour.rainMm > 0 ? `(${hour.rainMm} mm)` : '(Sin precipitación)'}
                                           </span>
                                         </div>
@@ -7284,6 +7448,33 @@ export default function App() {
                                   </div>
                                 </div>
                               </div>
+
+                              {/* Micro-ayudas (i) desplegables de Energía/Tp o Deriva/Resaca */}
+                              {(activeInfoTip === 'energia' || activeInfoTip === 'deriva') && (
+                                <div className="p-3 rounded-xl bg-blue-50/90 border border-blue-200 text-[11.5px] text-slate-700 flex items-start justify-between gap-3 animate-in fade-in duration-200">
+                                  <div>
+                                    {activeInfoTip === 'energia' ? (
+                                      <>
+                                        <strong className="text-blue-900 block mb-0.5">💡 Periodo (Tp) y Energía (kJ)</strong>
+                                        <span>El periodo (Tp) son los segundos entre ola y ola: por debajo de 5 s es mar de viento corto; por encima de 6 s es mar de fondo más ordenado pero con mayor empuje. La energía (kJ) combina altura y periodo para medir la fuerza real de la rompiente.</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <strong className="text-blue-900 block mb-0.5">💡 Deriva lateral y Resaca</strong>
+                                        <span>La deriva es la corriente paralela a la playa que te desplaza lateralmente mientras nadas. La resaca es el reflujo de agua hacia dentro en la rompiente. Regla de oro: empieza siempre nadando en contra de la deriva para volver descansado a favor.</span>
+                                      </>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => { e.stopPropagation(); setActiveInfoTip(null); }}
+                                    className="text-blue-600 hover:text-blue-800 font-black px-1 cursor-pointer shrink-0"
+                                    aria-label="Cerrar explicación"
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              )}
 
                               {/* Tarjeta inferior para UV, Fiabilidad/Reportes del Sector (Idea A - Hito 52.3) y Visibilidad */}
                               {(() => {
