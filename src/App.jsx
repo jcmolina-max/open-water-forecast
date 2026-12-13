@@ -46,11 +46,11 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.3 - UX: Fusión de Tarjetas Redundantes sin Pérdida de Datos)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.4 - UX: Prioridad Móvil + Deriva Unificada 0.12kt)
 const APP_BUILD_INFO = {
-  version: "v9.4.53-3",
-  hito: "HITO_53_3",
-  nombreHito: "UX 53.3: Fusión de Tarjetas Redundantes (Cero Pérdida de Datos)",
+  version: "v9.4.53-4",
+  hito: "HITO_53_4",
+  nombreHito: "UX 53.4: Prioridad Móvil + Deriva Unificada 0.12kt",
   rama: "MEJORAS",
   fechaBuild: "2026-12-13"
 };
@@ -194,7 +194,8 @@ const calculateLongshoreDrift = (swellH, swellDir, windSpeedKts, windDir, oceanC
   const absTotalKts = Math.abs(netLateralKts);
   const sumAbsKts = Math.abs(signedOlaKts) + Math.abs(vWindKtsComponent) + Math.abs(vCurrKtsComponent);
 
-  // 4. Nivel de Confianza de la Deriva (coherencia vectorial + ángulo crítico perpendicular ±15°)
+  // 4. Nivel de Confianza de la Deriva (Hito 53.4: umbral mínimo unificado en 0.12 kt entre Visor y Tabla)
+  const DRIFT_MIN_KTS = 0.12;
   const coherence = sumAbsKts > 0.03 ? absTotalKts / sumAbsKts : 1;
   const isCriticalAngle = Hs >= 0.15 && absDeltaWaveDeg <= 15;
   const waveShare = sumAbsKts > 0.03 ? Math.abs(signedOlaKts) / sumAbsKts : 0;
@@ -204,7 +205,7 @@ const calculateLongshoreDrift = (swellH, swellDir, windSpeedKts, windDir, oceanC
   let confidenceBadge = "bg-emerald-50 text-emerald-700 border-emerald-200";
   let confidenceReason = "Ola, viento y corriente alineados";
 
-  if (absTotalKts < 0.08) {
+  if (absTotalKts < DRIFT_MIN_KTS) {
     if (sumAbsKts >= 0.25) {
       confidence = "Baja";
       confidenceIcon = "⚪";
@@ -234,10 +235,10 @@ const calculateLongshoreDrift = (swellH, swellDir, windSpeedKts, windDir, oceanC
 
   let directionText = "Sin deriva definida";
   let arrowIcon = "↔️";
-  if (netLateralKts > 0.08) {
+  if (netLateralKts >= DRIFT_MIN_KTS) {
     directionText = "Levante (El Rincón)";
     arrowIcon = "➡️";
-  } else if (netLateralKts < -0.08) {
+  } else if (netLateralKts <= -DRIFT_MIN_KTS) {
     directionText = "Poniente (Fuengirola)";
     arrowIcon = "⬅️";
   } else {
@@ -257,18 +258,18 @@ const calculateLongshoreDrift = (swellH, swellDir, windSpeedKts, windDir, oceanC
     nivel = "Moderada";
     badgeClass = "bg-amber-950/80 text-amber-300 border-amber-500/40";
     statusColor = "text-amber-700";
-  } else if (absTotalKts >= 0.12) {
+  } else if (absTotalKts >= DRIFT_MIN_KTS) {
     nivel = "Leve";
     badgeClass = "bg-cyan-950/80 text-cyan-300 border-cyan-500/40";
     statusColor = "text-cyan-700";
   }
 
   let tacticaNado = "Sin deriva apreciable. Rumbo libre en ambas direcciones.";
-  if (netLateralKts > 0.08) {
+  if (netLateralKts >= DRIFT_MIN_KTS) {
     tacticaNado = confidence === "Baja"
       ? "Ligero sesgo hacia El Rincón, pero confirma con referencias en tierra antes de alejarte."
       : "Empieza nadando a Poniente/Fuengirola (en contra) a la ida para volver a favor hacia El Rincón.";
-  } else if (netLateralKts < -0.08) {
+  } else if (netLateralKts <= -DRIFT_MIN_KTS) {
     tacticaNado = confidence === "Baja"
       ? "Ligero sesgo hacia Fuengirola, pero confirma con referencias en tierra antes de alejarte."
       : "Empieza nadando a Levante/El Rincón (en contra) a la ida para volver a favor hacia Fuengirola.";
@@ -6183,6 +6184,284 @@ export default function App() {
     </>
   );
 
+  // HITO 53.4: Helper unificado de temperatura del agua activa (Boya en vivo > Portus > Histórica > Satélite)
+  const getActiveWaterTempValue = () => {
+    const liveWaterNum = activeBuoyReading && activeBuoyReading.tempAgua !== null && activeBuoyReading.tempAgua !== undefined
+      ? Number(activeBuoyReading.tempAgua)
+      : null;
+    if (liveWaterNum !== null && !isNaN(liveWaterNum)) return liveWaterNum;
+    const portusTempNum = portusRealData && portusRealData.tempAgua !== null && portusRealData.tempAgua !== undefined && portusRealData.tempAgua !== ''
+      ? parseFloat(String(portusRealData.tempAgua).replace(',', '.'))
+      : null;
+    if (portusTempNum !== null && !isNaN(portusTempNum)) return portusTempNum;
+    const buoyTempNum = latestBuoyTemp !== null && latestBuoyTemp !== undefined && latestBuoyTemp !== ''
+      ? parseFloat(String(latestBuoyTemp).replace(',', '.'))
+      : null;
+    if (buoyTempNum !== null && !isNaN(buoyTempNum)) return buoyTempNum;
+    return parseFloat(currentDayData?.temps?.water) || 19;
+  };
+
+  // HITO 53.4: Feed de Comunidad OpenWater como bloque reutilizable (en móvil sale justo tras las horas; en PC abajo a ancho completo)
+  const renderCommunityFeed = (spacingClass = "mt-8") => (
+    <div id="comunidad-openwater-feed" className={`${spacingClass} scroll-mt-4 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-6`}>
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-100 pb-4 gap-4">
+        <div>
+          <h2 className="text-lg font-black text-slate-800 flex items-center gap-2">
+            <Waves className="text-blue-600 animate-pulse" size={22} />
+            Comunidad OpenWater: ¿Cómo está el mar hoy?
+          </h2>
+          <p className="text-slate-500 text-xs font-semibold mt-1">
+            Reportes en tiempo real y sensaciones de los propios nadadores en la orilla.
+          </p>
+        </div>
+        <button
+          onClick={() => {
+            setSwimmerPlaya(selectedBeach);
+            const currentHour = new Date().getHours();
+            setSwimmerHoraNado(`${currentHour.toString().padStart(2, '0')}:00`);
+            setSwimmerRealOlas(null);
+            setSwimmerRealResaca(1);
+            setSwimmerRealCorriente(1);
+            setSwimmerSensaciones('');
+            setSwimmerReportStatus(null);
+            setIsSwimmerModalOpen(true);
+          }}
+          className="w-full md:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-5 rounded-xl transition-all shadow-md hover:shadow-lg text-xs flex items-center justify-center gap-2 shrink-0"
+        >
+          <Bot size={16} />
+          ¿Has nadado hoy? Reportar estado
+        </button>
+      </div>
+
+      {/* Feed de reportes */}
+      {(() => {
+        const latestAlert = calibrationHistory.find(item => {
+          const p = String(item.playa || '').toLowerCase().trim();
+          const isMatch = !p || p === 'todas' || p === selectedBeach.toLowerCase() || p.includes(selectedBeach.toLowerCase()) || selectedBeach.toLowerCase().includes(p);
+          return isMatch && getRecordType(item) === 'admin_alert';
+        });
+        
+        const filteredReports = calibrationHistory.filter(item => {
+          const itemPlaya = (item.playa || '').toString().toLowerCase().trim();
+          const targetPlaya = selectedBeach.toLowerCase();
+          const isBeachMatch = !item.playa || itemPlaya === 'todas' || itemPlaya.includes(targetPlaya) || targetPlaya.includes(itemPlaya);
+          const type = getRecordType(item);
+          return isBeachMatch && (type === 'swimmer_report' || type === 'swimmer_msg' || type === 'admin_report');
+        });
+
+        let alertSeverityBadge = "bg-rose-100 text-rose-700 border-rose-200";
+        let alertContainerClass = "bg-rose-50 border-rose-200 border-l-4 border-l-rose-500";
+        let alertIcon = "⚠️";
+        let alertText = "";
+
+        if (latestAlert) {
+          const rawNotes = String(latestAlert.notas || latestAlert.notasCalibracion || latestAlert.sensaciones || "").trim();
+          alertText = rawNotes.replace('[ALERTA_OFICIAL]', '').replace(/\[(INFO|WARNING|DANGER|CRITICAL)\]/gi, '').trim() || 'Aviso oficial de seguridad';
+          
+          if (rawNotes.includes('[DANGER]') || rawNotes.includes('[CRITICAL]')) {
+            alertSeverityBadge = "bg-red-100 text-red-700 border border-red-300";
+            alertContainerClass = "bg-red-50 border-red-200 border-l-4 border-l-red-600";
+            alertIcon = "🚨";
+          } else if (rawNotes.includes('[INFO]')) {
+            alertSeverityBadge = "bg-blue-100 text-blue-700 border border-blue-300";
+            alertContainerClass = "bg-blue-50 border-blue-200 border-l-4 border-l-blue-500";
+            alertIcon = "ℹ️";
+          } else {
+            alertSeverityBadge = "bg-amber-100 text-amber-800 border border-amber-300";
+            alertContainerClass = "bg-amber-50 border-amber-200 border-l-4 border-l-amber-500";
+            alertIcon = "⚠️";
+          }
+        }
+
+        return (
+          <>
+            {latestAlert && (
+              <div className={`mb-5 rounded-2xl p-4 shadow-sm text-left flex items-start gap-3 w-full border ${alertContainerClass}`}>
+                <span className="text-xl shrink-0">{alertIcon}</span>
+                <div className="flex-grow">
+                  <div className="flex items-center gap-2 mb-1 flex-wrap">
+                    <span className={`inline-block text-[8px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider ${alertSeverityBadge}`}>
+                      Alerta Oficial del Administrador
+                    </span>
+                    {String(latestAlert.playa || '').toLowerCase() === 'todas' && (
+                      <span className="text-[8px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-md">
+                        🌎 Toda la costa
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs font-bold text-slate-800 leading-tight">
+                    {alertText}
+                  </p>
+                  <span className="block text-[8px] text-slate-400 font-semibold mt-1">
+                    Registrado: {formatFriendlyDate(latestAlert.timestamp || latestAlert.fechaRegistro || latestAlert.fecha)}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {isCalHistoryLoading ? (
+                <div className="col-span-full flex items-center justify-center py-10 gap-2 text-slate-400">
+                  <Loader2 className="animate-spin" size={18} />
+                  <span className="text-xs font-bold">Cargando reportes de la comunidad...</span>
+                </div>
+              ) : filteredReports.length === 0 ? (
+                <div className="col-span-full text-center py-10 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+                  <p className="text-xs text-slate-400 font-bold">No hay reportes de nadadores hoy para esta playa.</p>
+                  <p className="text-[11px] text-slate-400 mt-1">Sé el primero en informar a la comunidad sobre el estado del agua.</p>
+                </div>
+              ) : (
+                filteredReports
+                  .slice(0, visibleReportsCount)
+                  .map((item, idx) => {
+                    const recType = getRecordType(item);
+                    const parsed = parseSwimmerSensaciones(item.sensaciones);
+                    
+                    let bgClass = "bg-slate-50 border-slate-200/60 hover:bg-blue-50/10 hover:border-blue-100";
+                    let typeBadge = null;
+                    
+                    if (recType === 'buoy_sync') {
+                      bgClass = "bg-blue-50/20 border-blue-100/50 hover:bg-blue-50/35 hover:border-blue-200";
+                      typeBadge = (
+                        <span className="inline-block text-[8px] font-black text-blue-600 bg-blue-100/60 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                          ⚓ Lectura Boya
+                        </span>
+                      );
+                    } else if (recType === 'swimmer_msg') {
+                      bgClass = "bg-indigo-50/10 border-indigo-100/50 hover:bg-indigo-50/20 hover:border-indigo-200";
+                      typeBadge = (
+                        <span className="inline-block text-[8px] font-black text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                          💬 Mensaje
+                        </span>
+                      );
+                    } else if (recType === 'admin_report') {
+                      bgClass = "bg-violet-50/10 border-violet-100/50 hover:bg-violet-50/20 hover:border-violet-200";
+                      typeBadge = (
+                        <span className="inline-block text-[8px] font-black text-violet-600 bg-violet-100/60 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                          📋 Calibración
+                        </span>
+                      );
+                    } else {
+                      bgClass = "bg-slate-50 border-slate-200/60 hover:bg-blue-50/10 hover:border-blue-100";
+                      typeBadge = (
+                        <span className="inline-block text-[8px] font-black text-emerald-600 bg-emerald-100/60 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                          👤 Reporte Nado
+                        </span>
+                      );
+                    }
+
+                    return (
+                      <div key={idx} className={`${bgClass} p-4 rounded-xl border shadow-sm flex flex-col justify-between transition-all text-left`}>
+                        <div className="space-y-3">
+                          <div className="flex justify-between items-center text-xs">
+                            <div className="flex items-center gap-1.5 font-bold text-slate-700">
+                              <span className="text-sm">
+                                {recType === 'buoy_sync' ? '⚓' : recType === 'admin_report' ? '📋' : recType === 'swimmer_msg' ? '💬' : '👤'}
+                              </span>
+                              <span>
+                                {recType === 'buoy_sync' ? 'Boya Real Málaga' : (item.origenDato.startsWith('Admin') ? 'Admin' : (parsed.nombre && parsed.nombre !== 'Anónimo' ? parsed.nombre : 'Nadador Anónimo'))}
+                              </span>
+                              {typeBadge}
+                            </div>
+                            <span className="text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-full">
+                              Nado: {formatSwimFriendly(item.fechaNado || item.fechaRegistro || item.timestamp || item.fecha, item.horaNado)}
+                            </span>
+                          </div>
+
+                          {recType === 'buoy_sync' ? (
+                            <div className="grid grid-cols-3 gap-2 border-y border-blue-100/60 py-2 my-2 text-center text-xs bg-white/50 rounded-lg">
+                              <div>
+                                <span className="block text-[8px] font-bold text-slate-400 uppercase">Altura</span>
+                                <span className="font-black text-blue-600">{parseBoyaNum(item.boyaAltura, 0.05, 15) !== null ? `${parseBoyaNum(item.boyaAltura, 0.05, 15).toFixed(2)}m` : '—'}</span>
+                              </div>
+                              <div>
+                                <span className="block text-[8px] font-bold text-slate-400 uppercase">Periodo</span>
+                                <span className="font-black text-slate-600">{formatBoyaPeriod(item.boyaPeriodo)}</span>
+                              </div>
+                              <div>
+                                <span className="block text-[8px] font-bold text-slate-400 uppercase">Temp</span>
+                                <span className="font-black text-indigo-600">{formatBoyaTemp(item.boyaTemp) !== '—' ? `${formatBoyaTemp(item.boyaTemp)}ºC` : '—'}</span>
+                              </div>
+                            </div>
+                          ) : (recType === 'swimmer_msg') ? (
+                            null
+                          ) : recType === 'swimmer_report' ? (
+                            <div className="flex flex-wrap gap-1.5">
+                              <span className="px-2 py-0.5 bg-blue-50 border border-blue-100 text-[10px] font-bold text-blue-700 rounded-md">
+                                🌊 Olas: {item.realOlas}/5
+                              </span>
+                              <span className="px-2 py-0.5 bg-red-50 border border-red-100 text-[10px] font-bold text-red-700 rounded-md">
+                                🔄 Resaca: {item.realResaca}/5
+                              </span>
+                              <span className="px-2 py-0.5 bg-indigo-50 border border-indigo-100 text-[10px] font-bold text-indigo-700 rounded-md">
+                                🧭 Deriva: {item.realCorriente}/5
+                              </span>
+                              <span className="px-2 py-0.5 bg-rose-50 border border-rose-100 text-[10px] font-bold text-rose-700 rounded-md">
+                                🪼 Medusas: {parsed.medusas}
+                              </span>
+                              <span className="px-2 py-0.5 bg-emerald-50 border border-emerald-100 text-[10px] font-bold text-emerald-700 rounded-md">
+                                🧼 Agua: {parsed.agua}
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap gap-1.5">
+                              <span className="px-2 py-0.5 bg-blue-50 border border-blue-100 text-[10px] font-bold text-blue-700 rounded-md">
+                                🌊 Olas: {item.realOlas}/5
+                              </span>
+                              <span className="px-2 py-0.5 bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700 rounded-md">
+                                💨 Viento: {item.realVientoFza || '—'}
+                              </span>
+                              <span className="px-2 py-0.5 bg-indigo-50 border border-indigo-100 text-[10px] font-bold text-indigo-700 rounded-md">
+                                🧭 Deriva: {item.realCorriente}/5
+                              </span>
+                            </div>
+                          )}
+
+                          {(() => {
+                            const isSwimmerType = recType === 'swimmer_report' || recType === 'swimmer_msg';
+                            const displayComment = isSwimmerType ? parsed.comentario : String(item.sensaciones !== null && item.sensaciones !== undefined ? item.sensaciones : '');
+                            
+                            if (displayComment && recType !== 'buoy_sync') {
+                              return (
+                                <p className="text-xs text-slate-600 font-medium leading-relaxed italic border-l-2 border-blue-200 pl-2">
+                                  "{displayComment}"
+                                </p>
+                              );
+                            }
+                            return null;
+                          })()}
+                        </div>
+
+                        <div className="mt-3 pt-3 border-t border-slate-200/40 flex justify-between items-center text-[9px] text-slate-400 font-semibold">
+                          <span>Origen: <strong className="text-indigo-500 font-semibold">{item.origenDato}</strong></span>
+                          <span>
+                            Reportado: <strong>{formatFriendlyDate(item.timestamp || item.fechaRegistro || item.fecha)}</strong>
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })
+              )}
+            </div>
+
+            {filteredReports.length > visibleReportsCount && (
+              <div className="flex justify-center mt-6">
+                <button
+                  type="button"
+                  onClick={() => setVisibleReportsCount(prev => prev + 3)}
+                  className="bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 font-bold py-2 px-5 rounded-xl border border-slate-200 shadow-sm transition-all text-xs flex items-center gap-1.5"
+                >
+                  <span>Mostrar más comentarios</span>
+                  <ChevronDown size={14} />
+                </button>
+              </div>
+            )}
+          </>
+        );
+      })()}
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-slate-100 font-sans flex flex-col">
       
@@ -6611,9 +6890,10 @@ export default function App() {
             })()}
 
             {activeTab === 'forecast' ? (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[auto_1fr_auto] gap-6 items-start">
               
-              <div className="lg:col-span-4 space-y-5">
+              {/* BLOQUE 1 (HITO 53.4): Veredicto Rápido (Móvil 1º · PC col izquierda arriba) */}
+              <div className="order-1 lg:order-none lg:col-span-4 lg:col-start-1 lg:row-start-1 space-y-5">
                 
                 {/* Tarjeta 1: Score de Seguridad */}
                 <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center justify-center text-center relative">
@@ -6664,6 +6944,26 @@ export default function App() {
                       >
                         <span aria-hidden="true">{domCalib.dot}</span>
                         <span>{domCalib.pillText}</span>
+                      </button>
+                    );
+                  })()}
+                  {/* HITO 53.4: Píldora rápida de Neopreno (acceso directo a detalle térmico) */}
+                  {(() => {
+                    const quickWaterTemp = getActiveWaterTempValue();
+                    const quickNeo = getNeopreneRecommendation(quickWaterTemp);
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const el = document.getElementById('asistencia-termica-neopreno');
+                          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                        title="Ver recomendación completa de neopreno y termoclina"
+                        className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200/80 border border-slate-200 text-[10px] font-bold text-slate-700 transition-colors cursor-pointer"
+                      >
+                        <span>💧 {Number(quickWaterTemp).toFixed(1)}°C</span>
+                        <span className="text-slate-400">·</span>
+                        <span>{quickNeo.title}</span>
                       </button>
                     );
                   })()}
@@ -6725,6 +7025,10 @@ export default function App() {
                     </div>
                   </div>
                 </div>
+              </div>
+
+              {/* BLOQUE 4 (HITO 53.4): Tarjetas Técnicas Fusionadas y Utilidades (Móvil 4º tras Comunidad · PC col izquierda fila 2) */}
+              <div className="order-4 lg:order-none lg:col-span-4 lg:col-start-1 lg:row-start-2 space-y-5">
 
                 {/* FUSIÓN A (HITO 53.3): TELEMETRÍA OFICIAL PUERTOS + PREVISIÓN VS REAL (CERO DUPLICADOS, 0 DATOS PERDIDOS) */}
                 <div className="bg-gradient-to-br from-slate-900 via-sky-950 to-slate-900 text-white p-5 rounded-2xl shadow-md border border-cyan-500/30 space-y-3.5 relative overflow-hidden">
@@ -7024,24 +7328,9 @@ export default function App() {
                   );
                 })()}
 
-                {/* FUSIÓN C (HITO 53.3): ASISTENCIA TÉRMICA UNIFICADA (Neopreno & Equipamiento + Termoclina Oficial — 0 DATOS PERDIDOS) */}
+                {/* FUSIÓN C (HITO 53.3 / 53.4): ASISTENCIA TÉRMICA UNIFICADA (Neopreno & Equipamiento + Termoclina Oficial — 0 DATOS PERDIDOS) */}
                 {(() => {
-                  const liveWaterNum = activeBuoyReading && activeBuoyReading.tempAgua !== null && activeBuoyReading.tempAgua !== undefined
-                    ? Number(activeBuoyReading.tempAgua)
-                    : null;
-                  const portusTempNum = portusRealData && portusRealData.tempAgua !== null && portusRealData.tempAgua !== undefined && portusRealData.tempAgua !== ''
-                    ? parseFloat(String(portusRealData.tempAgua).replace(',', '.'))
-                    : null;
-                  const buoyTempNum = latestBuoyTemp !== null && latestBuoyTemp !== undefined && latestBuoyTemp !== ''
-                    ? parseFloat(String(latestBuoyTemp).replace(',', '.'))
-                    : null;
-                  const activeWaterTemp = (liveWaterNum !== null && !isNaN(liveWaterNum))
-                    ? liveWaterNum
-                    : ((portusTempNum !== null && !isNaN(portusTempNum))
-                        ? portusTempNum
-                        : ((buoyTempNum !== null && !isNaN(buoyTempNum))
-                            ? buoyTempNum
-                            : (parseFloat(currentDayData?.temps?.water) || 19)));
+                  const activeWaterTemp = getActiveWaterTempValue();
                   const neopreneRec = getNeopreneRecommendation(activeWaterTemp);
                   const activeAirTemp = currentDayData?.hourly?.[0]?.airTemp || 22;
                   const activeWindKts = currentDayData?.hourly?.[0]?.windS || 5;
@@ -7049,7 +7338,7 @@ export default function App() {
                   const thermo = calculateThermocline(activeWaterTemp, activeAirTemp, activeWindKts, activeClouds);
 
                   return (
-                    <div className="bg-slate-900 text-slate-100 p-5 rounded-2xl shadow-sm border border-slate-800 space-y-4">
+                    <div id="asistencia-termica-neopreno" className="scroll-mt-4 bg-slate-900 text-slate-100 p-5 rounded-2xl shadow-sm border border-slate-800 space-y-4">
                       {/* Sección 1: Neopreno & Equipamiento */}
                       <div>
                         <div className="flex justify-between items-center mb-2.5">
@@ -7113,15 +7402,15 @@ export default function App() {
                   );
                 })()}
 
-                {/* Widgets de Utilidad (Visible solo en Desktop en columna lateral izquierda) */}
-                <div className="hidden lg:flex flex-col gap-6">
+                {/* Widgets de Utilidad (Hito 53.4: una sola instancia visible tanto en Móvil como en PC) */}
+                <div className="flex flex-col gap-5">
                   {renderUtilityCards()}
                 </div>
 
               </div>
 
-              {/* PANEL DERECHO: Tabla de previsiones */}
-              <div className="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-fit">
+              {/* BLOQUE 2 (HITO 53.4): Visor Náutico + Tabla de previsiones 16h (Móvil 2º · PC col derecha) */}
+              <div className="order-2 lg:order-none lg:col-span-8 lg:col-start-5 lg:row-start-1 lg:row-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-fit">
                 
                 <div className="p-5 border-b border-slate-100 bg-slate-50/50 space-y-2.5">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -7631,9 +7920,9 @@ export default function App() {
               )}
             </div>
 
-            {/* Widgets de Utilidad (Visible solo en Móvil/Tablet debajo de la tabla y encima de la Comunidad) */}
-            <div className="block lg:hidden space-y-6 mt-6">
-              {renderUtilityCards()}
+            {/* BLOQUE 3 (HITO 53.4): Comunidad OpenWater (Móvil 3º justo tras las horas · PC abajo a ancho completo) */}
+            <div className="order-3 lg:order-none lg:col-span-12 lg:col-start-1 lg:row-start-3">
+              {renderCommunityFeed("mt-0 lg:mt-2")}
             </div>
 
           </div>
@@ -8156,264 +8445,8 @@ export default function App() {
           </>
         )}
 
-        {/* COMUNIDAD OPENWATER: FEED DE REPORTES Y ACCIÓN DE COLABORACIÓN */}
-        <div id="comunidad-openwater-feed" className="mt-8 scroll-mt-4 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-6">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-100 pb-4 gap-4">
-            <div>
-              <h2 className="text-lg font-black text-slate-800 flex items-center gap-2">
-                <Waves className="text-blue-600 animate-pulse" size={22} />
-                Comunidad OpenWater: ¿Cómo está el mar hoy?
-              </h2>
-              <p className="text-slate-500 text-xs font-semibold mt-1">
-                Reportes en tiempo real y sensaciones de los propios nadadores en la orilla.
-              </p>
-            </div>
-            <button
-              onClick={() => {
-                setSwimmerPlaya(selectedBeach);
-                const currentHour = new Date().getHours();
-                setSwimmerHoraNado(`${currentHour.toString().padStart(2, '0')}:00`);
-                setSwimmerRealOlas(null);
-                setSwimmerRealResaca(1);
-                setSwimmerRealCorriente(1);
-                setSwimmerSensaciones('');
-                setSwimmerReportStatus(null);
-                setIsSwimmerModalOpen(true);
-              }}
-              className="w-full md:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-5 rounded-xl transition-all shadow-md hover:shadow-lg text-xs flex items-center justify-center gap-2 shrink-0"
-            >
-              <Bot size={16} />
-              ¿Has nadado hoy? Reportar estado
-            </button>
-          </div>
-
-          {/* Feed de reportes */}
-          {(() => {
-            const latestAlert = calibrationHistory.find(item => {
-              const p = String(item.playa || '').toLowerCase().trim();
-              const isMatch = !p || p === 'todas' || p === selectedBeach.toLowerCase() || p.includes(selectedBeach.toLowerCase()) || selectedBeach.toLowerCase().includes(p);
-              return isMatch && getRecordType(item) === 'admin_alert';
-            });
-            
-            const filteredReports = calibrationHistory.filter(item => {
-              const itemPlaya = (item.playa || '').toString().toLowerCase().trim();
-              const targetPlaya = selectedBeach.toLowerCase();
-              const isBeachMatch = !item.playa || itemPlaya === 'todas' || itemPlaya.includes(targetPlaya) || targetPlaya.includes(itemPlaya);
-              const type = getRecordType(item);
-              return isBeachMatch && (type === 'swimmer_report' || type === 'swimmer_msg' || type === 'admin_report');
-            });
-
-            let alertSeverityBadge = "bg-rose-100 text-rose-700 border-rose-200";
-            let alertContainerClass = "bg-rose-50 border-rose-200 border-l-4 border-l-rose-500";
-            let alertIcon = "⚠️";
-            let alertText = "";
-
-            if (latestAlert) {
-              const rawNotes = String(latestAlert.notas || latestAlert.notasCalibracion || latestAlert.sensaciones || "").trim();
-              alertText = rawNotes.replace('[ALERTA_OFICIAL]', '').replace(/\[(INFO|WARNING|DANGER|CRITICAL)\]/gi, '').trim() || 'Aviso oficial de seguridad';
-              
-              if (rawNotes.includes('[DANGER]') || rawNotes.includes('[CRITICAL]')) {
-                alertSeverityBadge = "bg-red-100 text-red-700 border border-red-300";
-                alertContainerClass = "bg-red-50 border-red-200 border-l-4 border-l-red-600";
-                alertIcon = "🚨";
-              } else if (rawNotes.includes('[INFO]')) {
-                alertSeverityBadge = "bg-blue-100 text-blue-700 border border-blue-300";
-                alertContainerClass = "bg-blue-50 border-blue-200 border-l-4 border-l-blue-500";
-                alertIcon = "ℹ️";
-              } else {
-                alertSeverityBadge = "bg-amber-100 text-amber-800 border border-amber-300";
-                alertContainerClass = "bg-amber-50 border-amber-200 border-l-4 border-l-amber-500";
-                alertIcon = "⚠️";
-              }
-            }
-
-            return (
-              <>
-                {latestAlert && (
-                  <div className={`mb-5 rounded-2xl p-4 shadow-sm text-left flex items-start gap-3 w-full border ${alertContainerClass}`}>
-                    <span className="text-xl shrink-0">{alertIcon}</span>
-                    <div className="flex-grow">
-                      <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <span className={`inline-block text-[8px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider ${alertSeverityBadge}`}>
-                          Alerta Oficial del Administrador
-                        </span>
-                        {String(latestAlert.playa || '').toLowerCase() === 'todas' && (
-                          <span className="text-[8px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-md">
-                            🌎 Toda la costa
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs font-bold text-slate-800 leading-tight">
-                        {alertText}
-                      </p>
-                      <span className="block text-[8px] text-slate-400 font-semibold mt-1">
-                        Registrado: {formatFriendlyDate(latestAlert.timestamp || latestAlert.fechaRegistro || latestAlert.fecha)}
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {isCalHistoryLoading ? (
-                    <div className="col-span-full flex items-center justify-center py-10 gap-2 text-slate-400">
-                      <Loader2 className="animate-spin" size={18} />
-                      <span className="text-xs font-bold">Cargando reportes de la comunidad...</span>
-                    </div>
-                  ) : filteredReports.length === 0 ? (
-                    <div className="col-span-full text-center py-10 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                      <p className="text-xs text-slate-400 font-bold">No hay reportes de nadadores hoy para esta playa.</p>
-                      <p className="text-[11px] text-slate-400 mt-1">Sé el primero en informar a la comunidad sobre el estado del agua.</p>
-                    </div>
-                  ) : (
-                    filteredReports
-                      .slice(0, visibleReportsCount)
-                      .map((item, idx) => {
-                        const recType = getRecordType(item);
-                        const parsed = parseSwimmerSensaciones(item.sensaciones);
-                        
-                        let bgClass = "bg-slate-50 border-slate-200/60 hover:bg-blue-50/10 hover:border-blue-100";
-                        let typeBadge = null;
-                        
-                        if (recType === 'buoy_sync') {
-                          bgClass = "bg-blue-50/20 border-blue-100/50 hover:bg-blue-50/35 hover:border-blue-200";
-                          typeBadge = (
-                            <span className="inline-block text-[8px] font-black text-blue-600 bg-blue-100/60 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                              ⚓ Lectura Boya
-                            </span>
-                          );
-                        } else if (recType === 'swimmer_msg') {
-                          bgClass = "bg-indigo-50/10 border-indigo-100/50 hover:bg-indigo-50/20 hover:border-indigo-200";
-                          typeBadge = (
-                            <span className="inline-block text-[8px] font-black text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                              💬 Mensaje
-                            </span>
-                          );
-                        } else if (recType === 'admin_report') {
-                          bgClass = "bg-violet-50/10 border-violet-100/50 hover:bg-violet-50/20 hover:border-violet-200";
-                          typeBadge = (
-                            <span className="inline-block text-[8px] font-black text-violet-600 bg-violet-100/60 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                              📋 Calibración
-                            </span>
-                          );
-                        } else {
-                          bgClass = "bg-slate-50 border-slate-200/60 hover:bg-blue-50/10 hover:border-blue-100";
-                          typeBadge = (
-                            <span className="inline-block text-[8px] font-black text-emerald-600 bg-emerald-100/60 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                              👤 Reporte Nado
-                            </span>
-                          );
-                        }
-
-                        return (
-                          <div key={idx} className={`${bgClass} p-4 rounded-xl border shadow-sm flex flex-col justify-between transition-all text-left`}>
-                            <div className="space-y-3">
-                              <div className="flex justify-between items-center text-xs">
-                                <div className="flex items-center gap-1.5 font-bold text-slate-700">
-                                  <span className="text-sm">
-                                    {recType === 'buoy_sync' ? '⚓' : recType === 'admin_report' ? '📋' : recType === 'swimmer_msg' ? '💬' : '👤'}
-                                  </span>
-                                  <span>
-                                    {recType === 'buoy_sync' ? 'Boya Real Málaga' : (item.origenDato.startsWith('Admin') ? 'Admin' : (parsed.nombre && parsed.nombre !== 'Anónimo' ? parsed.nombre : 'Nadador Anónimo'))}
-                                  </span>
-                                  {typeBadge}
-                                </div>
-                                <span className="text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-full">
-                                  Nado: {formatSwimFriendly(item.fechaNado || item.fechaRegistro || item.timestamp || item.fecha, item.horaNado)}
-                                </span>
-                              </div>
-
-                              {recType === 'buoy_sync' ? (
-                                <div className="grid grid-cols-3 gap-2 border-y border-blue-100/60 py-2 my-2 text-center text-xs bg-white/50 rounded-lg">
-                                  <div>
-                                    <span className="block text-[8px] font-bold text-slate-400 uppercase">Altura</span>
-                                    <span className="font-black text-blue-600">{parseBoyaNum(item.boyaAltura, 0.05, 15) !== null ? `${parseBoyaNum(item.boyaAltura, 0.05, 15).toFixed(2)}m` : '—'}</span>
-                                  </div>
-                                  <div>
-                                    <span className="block text-[8px] font-bold text-slate-400 uppercase">Periodo</span>
-                                    <span className="font-black text-slate-600">{formatBoyaPeriod(item.boyaPeriodo)}</span>
-                                  </div>
-                                  <div>
-                                    <span className="block text-[8px] font-bold text-slate-400 uppercase">Temp</span>
-                                    <span className="font-black text-indigo-600">{formatBoyaTemp(item.boyaTemp) !== '—' ? `${formatBoyaTemp(item.boyaTemp)}ºC` : '—'}</span>
-                                  </div>
-                                </div>
-                              ) : (recType === 'swimmer_msg') ? (
-                                null
-                              ) : recType === 'swimmer_report' ? (
-                                <div className="flex flex-wrap gap-1.5">
-                                  <span className="px-2 py-0.5 bg-blue-50 border border-blue-100 text-[10px] font-bold text-blue-700 rounded-md">
-                                    🌊 Olas: {item.realOlas}/5
-                                  </span>
-                                  <span className="px-2 py-0.5 bg-red-50 border border-red-100 text-[10px] font-bold text-red-700 rounded-md">
-                                    🔄 Resaca: {item.realResaca}/5
-                                  </span>
-                                  <span className="px-2 py-0.5 bg-indigo-50 border border-indigo-100 text-[10px] font-bold text-indigo-700 rounded-md">
-                                    🧭 Deriva: {item.realCorriente}/5
-                                  </span>
-                                  <span className="px-2 py-0.5 bg-rose-50 border border-rose-100 text-[10px] font-bold text-rose-700 rounded-md">
-                                    🪼 Medusas: {parsed.medusas}
-                                  </span>
-                                  <span className="px-2 py-0.5 bg-emerald-50 border border-emerald-100 text-[10px] font-bold text-emerald-700 rounded-md">
-                                    🧼 Agua: {parsed.agua}
-                                  </span>
-                                </div>
-                              ) : (
-                                <div className="flex flex-wrap gap-1.5">
-                                  <span className="px-2 py-0.5 bg-blue-50 border border-blue-100 text-[10px] font-bold text-blue-700 rounded-md">
-                                    🌊 Olas: {item.realOlas}/5
-                                  </span>
-                                  <span className="px-2 py-0.5 bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700 rounded-md">
-                                    💨 Viento: {item.realVientoFza || '—'}
-                                  </span>
-                                  <span className="px-2 py-0.5 bg-indigo-50 border border-indigo-100 text-[10px] font-bold text-indigo-700 rounded-md">
-                                    🧭 Deriva: {item.realCorriente}/5
-                                  </span>
-                                </div>
-                              )}
-
-                              {(() => {
-                                const isSwimmerType = recType === 'swimmer_report' || recType === 'swimmer_msg';
-                                const displayComment = isSwimmerType ? parsed.comentario : String(item.sensaciones !== null && item.sensaciones !== undefined ? item.sensaciones : '');
-                                
-                                if (displayComment && recType !== 'buoy_sync') {
-                                  return (
-                                    <p className="text-xs text-slate-600 font-medium leading-relaxed italic border-l-2 border-blue-200 pl-2">
-                                      "{displayComment}"
-                                    </p>
-                                  );
-                                }
-                                return null;
-                              })()}
-                            </div>
-
-                            <div className="mt-3 pt-3 border-t border-slate-200/40 flex justify-between items-center text-[9px] text-slate-400 font-semibold">
-                              <span>Origen: <strong className="text-indigo-500 font-semibold">{item.origenDato}</strong></span>
-                              <span>
-                                Reportado: <strong>{formatFriendlyDate(item.timestamp || item.fechaRegistro || item.fecha)}</strong>
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })
-                  )}
-                </div>
-
-                {filteredReports.length > visibleReportsCount && (
-                  <div className="flex justify-center mt-6">
-                    <button
-                      type="button"
-                      onClick={() => setVisibleReportsCount(prev => prev + 3)}
-                      className="bg-white hover:bg-slate-50 text-slate-600 hover:text-slate-800 font-bold py-2 px-5 rounded-xl border border-slate-200 shadow-sm transition-all text-xs flex items-center gap-1.5"
-                    >
-                      <span>Mostrar más comentarios</span>
-                      <ChevronDown size={14} />
-                    </button>
-                  </div>
-                )}
-              </>
-            );
-          })()}
-        </div>
+        {/* COMUNIDAD OPENWATER (HITO 53.4): Solo se pinta aquí si estamos cargando o en pestaña Comparativa; en Previsión va integrada en Bloque 3 con orden móvil prioritario */}
+        {(isLoading || !currentDayData || activeTab !== 'forecast') && renderCommunityFeed("mt-8")}
         
         {/* FOOTER LEGAL */}
         <footer className="mt-8 border-t border-slate-200 pt-6 pb-2 text-center w-full space-y-4">
