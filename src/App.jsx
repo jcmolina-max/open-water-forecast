@@ -1197,7 +1197,7 @@ function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, 
             <strong className="text-indigo-300 block">💡 Cómo leer este mapa náutico:</strong>
             <p><strong className="text-white">• Frente Marino ({facing}º) y Eje Costa:</strong> indican hacia dónde mira la playa al mar abierto y la dirección de la arena (línea naranja).</p>
             <p><strong className="text-white">• Swell (oleaje) y Deriva Litoral:</strong> el swell es la ola que entra desde mar abierto; la deriva es la corriente lateral que te desplaza paralelo a la orilla.</p>
-            <p><strong className="text-white">• Flechas:</strong> apuntan <em>hacia dónde empujan</em> el viento (sólida) y la ola (discontinua), no de dónde vienen.</p>
+            <p><strong className="text-white">• Flechas:</strong> apuntan <em>hacia dónde empujan</em> el viento (flecha de color según fuerza) y la ola (flecha violeta), no de dónde vienen.</p>
           </div>
           <button
             type="button"
@@ -1260,20 +1260,20 @@ function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, 
         </div>
 
         {/* Chip 3: Deriva Litoral (Longshore Drift) */}
-        <div className="bg-slate-800/90 p-2 sm:p-2.5 rounded-xl border border-slate-700 flex items-center justify-between shadow-xs">
+        <div className="bg-slate-800/90 p-2 sm:p-2.5 rounded-xl border border-slate-700 flex items-center justify-between gap-1.5 shadow-xs">
           <div className="flex items-center gap-2 min-w-0">
-            <div className="p-1.5 rounded-lg bg-slate-900 border border-slate-700">
+            <div className="p-1.5 rounded-lg bg-slate-900 border border-slate-700 shrink-0">
               <Navigation size={15} className="text-cyan-400" />
             </div>
-            <div className="truncate">
-              <span className="block text-[8.5px] font-black uppercase text-slate-400">Deriva Litoral</span>
+            <div className="min-w-0">
+              <span className="block text-[8px] font-black uppercase text-slate-400 truncate">Deriva Litoral</span>
               <span className="text-xs sm:text-sm font-black text-white">
                 {drift.arrowIcon} {drift.velocityKts} <span className="text-[10px] font-normal text-slate-300">kt</span>
               </span>
             </div>
           </div>
           <div className="text-right shrink-0">
-            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border block ${drift.badgeClass}`}>
+            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded border inline-block ${drift.badgeClass}`}>
               {drift.nivel}
             </span>
             <span className={`text-[8px] font-extrabold ${drift.statusColor} block mt-0.5`}>
@@ -1403,7 +1403,7 @@ function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, 
               />
             </g>
 
-            {/* Flecha Swell / Ola */}
+            {/* Flecha Swell / Ola (Violeta sólido) */}
             <g filter="url(#vectorDropGlow)">
               <line 
                 x1={xSwellStart} 
@@ -1413,7 +1413,6 @@ function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, 
                 stroke="#818cf8" 
                 strokeWidth="3" 
                 strokeLinecap="round"
-                strokeDasharray="5 2.5"
                 markerEnd="url(#arrowSwellMicro)"
                 className="transition-all duration-300"
               />
@@ -1432,12 +1431,12 @@ function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, 
           <span>Línea de costa</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block w-3.5 h-0.5 rounded-full" style={{ backgroundColor: windColor }}></span>
-          <span>Flecha sólida: dirección del viento</span>
+          <span className="inline-block w-3.5 h-1 rounded-full" style={{ backgroundColor: windColor }}></span>
+          <span>Flecha viento (hacia dónde sopla)</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block w-3.5 h-0.5 border-t-2 border-dashed border-indigo-400"></span>
-          <span>Discontinua: empuje de ola</span>
+          <span className="inline-block w-3.5 h-1 rounded-full bg-indigo-400"></span>
+          <span>Flecha violeta: empuje de ola</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block w-2 h-2 rounded-full bg-sky-400 ring-1 ring-white"></span>
