@@ -46,11 +46,11 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.1 - UX: 16h Completas 06-21h + Traducción Simultánea + Micro-ayudas)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.2 - UX: Barra Dual (i) + Días Limpios + Reclamo Reportes)
 const APP_BUILD_INFO = {
-  version: "v9.4.53-1",
-  hito: "HITO_53_1",
-  nombreHito: "UX 53.1: 16h Completas + Traducción Simultánea + Micro-ayudas (i)",
+  version: "v9.4.53-2",
+  hito: "HITO_53_2",
+  nombreHito: "UX 53.2: Barra Dual (i) + Días Limpios + Reclamo Reportes",
   rama: "MEJORAS",
   fechaBuild: "2026-12-13"
 };
@@ -6320,6 +6320,9 @@ export default function App() {
             activeBuoyReading.tempAgua !== null
           );
 
+          const nowWaveHuman = getWaveHumanLabel(currentNowData.wave);
+          const nowWindKmh = Number.isFinite(Number(currentNowData.wind)) ? Math.round(Number(currentNowData.wind) * 1.852) : null;
+
           return (
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden animate-in fade-in zoom-in duration-300">
               {/* Fila 1: Previsión para la hora actual en la playa seleccionada */}
@@ -6329,9 +6332,13 @@ export default function App() {
                 </span>
                 <div className="flex items-center gap-1.5 font-bold text-slate-700">
                   <Waves size={15} className="text-blue-500"/> Orilla {currentNowData.wave}m
+                  {nowWaveHuman && <span className="text-xs text-slate-500 font-semibold">({nowWaveHuman})</span>}
                 </div>
                 <div className="flex items-center gap-1.5 font-bold text-slate-700">
-                  <Wind size={15} className="text-slate-400"/> Viento {currentNowData.wind} kts <span className="text-xs text-slate-400 font-medium">({currentNowData.dirStr})</span>
+                  <Wind size={15} className="text-slate-400"/> Viento {currentNowData.wind} kts
+                  <span className="text-xs text-slate-400 font-medium">
+                    ({nowWindKmh !== null ? `${nowWindKmh} km/h · ` : ''}{currentNowData.dirStr})
+                  </span>
                 </div>
                 <div className="flex items-center gap-1.5 font-bold text-slate-700">
                   <Thermometer size={15} className="text-orange-500"/> Aire {currentNowData.temp}ºC
@@ -6339,41 +6346,78 @@ export default function App() {
               </div>
 
               {/* Fila 2: Lectura Real In Situ de Puertos del Estado (Boya 1514 + Dique Levante 4505) */}
-              <div className="px-3.5 py-2.5 bg-emerald-50/45 border-t border-slate-100 flex flex-wrap items-center justify-center md:justify-start gap-x-5 gap-y-1.5 text-sm">
-                <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-800 bg-emerald-100/90 border border-emerald-300/70 px-2 py-0.5 rounded-lg uppercase tracking-wide text-[11px] shrink-0">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  Lectura real · Puerto{realTimeLabel ? ` (${realTimeLabel})` : ''}
-                </span>
-                {hasAnyRealSensor ? (
-                  <>
-                    {activeBuoyReading.altura !== null && (
-                      <div className="flex items-center gap-1.5 font-bold text-slate-800" title="Altura significativa (Hm0) medida en mar abierto por la Boya 1514">
-                        <Anchor size={14} className="text-cyan-600"/> Boya {activeBuoyReading.altura.toFixed(2)}m
-                      </div>
-                    )}
-                    {activeBuoyReading.vientoNudos !== null && (
-                      <div className="flex items-center gap-1.5 font-bold text-slate-800" title="Viento real en Estación Meteo Dique Levante Sur (4505)">
-                        <Wind size={15} className="text-cyan-600"/> Viento {activeBuoyReading.vientoNudos} kts
-                        {activeBuoyReading.dirViento !== null && activeBuoyReading.dirViento !== undefined && (
-                          <span className="text-xs text-slate-500 font-medium">({getWindDirection(Number(activeBuoyReading.dirViento))})</span>
-                        )}
-                      </div>
-                    )}
-                    {activeBuoyReading.tempAire !== null && (
-                      <div className="flex items-center gap-1.5 font-bold text-slate-800" title="Temperatura del aire medida in situ en Dique Levante Sur (4505)">
-                        <Thermometer size={15} className="text-amber-600"/> Aire {activeBuoyReading.tempAire.toFixed(1)}ºC
-                      </div>
-                    )}
-                    {activeBuoyReading.tempAgua !== null && (
-                      <div className="flex items-center gap-1.5 font-bold text-slate-800" title="Temperatura superficial del agua medida por la Boya 1514">
-                        <Droplets size={15} className="text-blue-600"/> Agua {activeBuoyReading.tempAgua.toFixed(1)}ºC
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <span className="text-xs text-slate-500 font-medium">Sincronizando sensores reales de Puertos del Estado...</span>
-                )}
+              <div className="px-3.5 py-2.5 bg-emerald-50/45 border-t border-slate-100 flex flex-wrap items-center justify-center md:justify-between gap-x-5 gap-y-1.5 text-sm">
+                <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-5 gap-y-1.5">
+                  <span className="inline-flex items-center gap-1.5 font-extrabold text-emerald-800 bg-emerald-100/90 border border-emerald-300/70 px-2 py-0.5 rounded-lg uppercase tracking-wide text-[11px] shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    Lectura real · Puerto{realTimeLabel ? ` (${realTimeLabel})` : ''}
+                  </span>
+                  {hasAnyRealSensor ? (
+                    <>
+                      {activeBuoyReading.altura !== null && (
+                        <div className="flex items-center gap-1.5 font-bold text-slate-800" title="Altura significativa (Hm0) medida en mar abierto por la Boya 1514">
+                          <Anchor size={14} className="text-cyan-600"/> Boya {activeBuoyReading.altura.toFixed(2)}m
+                          <span className="text-[11px] text-slate-500 font-medium hidden sm:inline">(mar abierto)</span>
+                        </div>
+                      )}
+                      {activeBuoyReading.vientoNudos !== null && (
+                        <div className="flex items-center gap-1.5 font-bold text-slate-800" title="Viento real en Estación Meteo Dique Levante Sur (4505)">
+                          <Wind size={15} className="text-cyan-600"/> Viento {activeBuoyReading.vientoNudos} kts
+                          {activeBuoyReading.dirViento !== null && activeBuoyReading.dirViento !== undefined && (
+                            <span className="text-xs text-slate-500 font-medium">({getWindDirection(Number(activeBuoyReading.dirViento))})</span>
+                          )}
+                        </div>
+                      )}
+                      {activeBuoyReading.tempAire !== null && (
+                        <div className="flex items-center gap-1.5 font-bold text-slate-800" title="Temperatura del aire medida in situ en Dique Levante Sur (4505)">
+                          <Thermometer size={15} className="text-amber-600"/> Aire {activeBuoyReading.tempAire.toFixed(1)}ºC
+                        </div>
+                      )}
+                      {activeBuoyReading.tempAgua !== null && (
+                        <div className="flex items-center gap-1.5 font-bold text-slate-800" title="Temperatura superficial del agua medida por la Boya 1514">
+                          <Droplets size={15} className="text-blue-600"/> Agua {activeBuoyReading.tempAgua.toFixed(1)}ºC
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-xs text-slate-500 font-medium">Sincronizando sensores reales de Puertos del Estado...</span>
+                  )}
+                </div>
+
+                {/* Hito 53.2: Micro-ayuda (i) explicando la diferencia Orilla vs Boya */}
+                <button
+                  type="button"
+                  onClick={() => setActiveInfoTip(activeInfoTip === 'orillaBoya' ? null : 'orillaBoya')}
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-0.5 rounded-full border transition-colors cursor-pointer shrink-0 ${
+                    activeInfoTip === 'orillaBoya'
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-white/90 text-slate-600 border-slate-200 hover:border-blue-300 hover:text-blue-700'
+                  }`}
+                  title="¿Por qué la ola de la Boya y la de la Orilla suelen ser distintas?"
+                >
+                  <span>Orilla vs Boya</span>
+                  <span className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[9.5px] font-black ${
+                    activeInfoTip === 'orillaBoya' ? 'bg-white text-blue-700' : 'bg-slate-100 text-slate-700'
+                  }`}>i</span>
+                </button>
               </div>
+
+              {activeInfoTip === 'orillaBoya' && (
+                <div className="px-3.5 py-2.5 bg-blue-50/90 border-t border-blue-200 text-xs text-slate-700 flex items-start justify-between gap-3 animate-in fade-in duration-200">
+                  <div>
+                    <strong className="text-blue-900 block mb-0.5">💡 ¿Por qué difieren la Ola en Orilla y la Boya del Puerto?</strong>
+                    <span>La Boya 1514 mide mar abierto a varias millas de la costa. Al acercarse a tu playa, la forma de la bahía, los espigones y el viento de tierra amortiguan la ola. «Orilla» es la altura estimada real que encontrarás al entrar al agua.</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveInfoTip(null)}
+                    className="text-blue-600 hover:text-blue-800 font-black px-1 cursor-pointer shrink-0"
+                    aria-label="Cerrar explicación"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
             </div>
           );
         })()}
@@ -6433,38 +6477,88 @@ export default function App() {
           </div>
         ) : currentDayData && !errorDetails && (
           <>
-            <div className="flex flex-wrap gap-2 mb-2">
-              {beachData.map((day, idx) => (
-                <button
-                  key={idx}
-                  onClick={() => {
-                    setActiveTab('forecast');
-                    handleDayChange(idx);
-                  }}
-                  className={`px-3.5 py-2 sm:px-5 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-1.5 sm:gap-2 ${
-                    activeTab === 'forecast' && selectedDay === idx 
-                      ? 'bg-blue-600 text-white shadow-md' 
-                      : idx === 0 
-                        ? 'bg-slate-200 text-slate-600 hover:bg-slate-300 border border-slate-300' 
-                        : 'bg-white text-slate-500 border border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  {idx === 0 ? <History size={16} /> : <CalendarDays size={16} />}
-                  {day.dayLabel}
-                </button>
-              ))}
+            {/* Hito 53.2: Fila pura de días (sin Boya vs Previsiones mezclado) + Píldora-reclamo a Reportes de la Comunidad */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 mb-2">
+              <div className="flex flex-wrap gap-2">
+                {beachData.map((day, idx) => (
+                  <button
+                    key={idx}
+                    onClick={() => {
+                      setActiveTab('forecast');
+                      handleDayChange(idx);
+                    }}
+                    className={`px-3.5 py-2 sm:px-5 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer ${
+                      activeTab === 'forecast' && selectedDay === idx 
+                        ? 'bg-blue-600 text-white shadow-md' 
+                        : idx === 0 
+                          ? 'bg-slate-200 text-slate-600 hover:bg-slate-300 border border-slate-300' 
+                          : 'bg-white text-slate-500 border border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {idx === 0 ? <History size={16} /> : <CalendarDays size={16} />}
+                    {day.dayLabel}
+                  </button>
+                ))}
+              </div>
 
-              <button
-                onClick={() => setActiveTab('comparison')}
-                className={`px-3.5 py-2 sm:px-5 sm:py-2.5 rounded-xl font-bold text-xs sm:text-sm transition-all flex items-center gap-1.5 sm:gap-2 ${
-                  activeTab === 'comparison'
-                    ? 'bg-indigo-600 text-white shadow-md' 
-                    : 'bg-white text-slate-500 border border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                <Anchor size={16} />
-                Boya vs Previsiones
-              </button>
+              {(() => {
+                const todayIso = getIsoDateString(new Date());
+                const shortBeachName = (BEACHES[selectedBeach]?.name || '').split(',')[0];
+                const targetPlaya = selectedBeach.toLowerCase();
+                const beachReports = calibrationHistory.filter(item => {
+                  const itemPlaya = (item.playa || '').toString().toLowerCase().trim();
+                  const isBeachMatch = !item.playa || itemPlaya === 'todas' || itemPlaya.includes(targetPlaya) || targetPlaya.includes(itemPlaya);
+                  const type = getRecordType(item);
+                  return isBeachMatch && (type === 'swimmer_report' || type === 'swimmer_msg' || type === 'admin_report');
+                });
+                const todayReports = beachReports.filter(item => {
+                  const ts = parseLogTimestamp(item);
+                  if (!ts) return false;
+                  return getIsoDateString(new Date(ts)) === todayIso;
+                });
+
+                const scrollToCommunityFeed = () => {
+                  const target = document.getElementById('comunidad-openwater-feed');
+                  if (target) {
+                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }
+                };
+
+                if (todayReports.length > 0) {
+                  const latestTs = parseLogTimestamp(todayReports[0]);
+                  const diffMins = latestTs ? Math.max(1, Math.round((Date.now() - latestTs) / 60000)) : null;
+                  const agoTxt = diffMins !== null
+                    ? (diffMins < 60 ? `hace ${diffMins} min` : `hace ${Math.floor(diffMins / 60)}h`)
+                    : '';
+                  return (
+                    <button
+                      type="button"
+                      onClick={scrollToCommunityFeed}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300/80 text-emerald-800 text-xs font-extrabold flex items-center justify-between lg:justify-center gap-2 transition-colors shadow-xs cursor-pointer shrink-0"
+                      title="Bajar directamente a los reportes reales de los nadadores"
+                    >
+                      <span>
+                        💬 {todayReports.length} reporte{todayReports.length > 1 ? 's' : ''} hoy en {shortBeachName}{agoTxt ? ` · ${agoTxt}` : ''}
+                      </span>
+                      <span className="underline text-emerald-700">Leer ↓</span>
+                    </button>
+                  );
+                }
+
+                return (
+                  <button
+                    type="button"
+                    onClick={scrollToCommunityFeed}
+                    className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 hover:text-blue-700 text-xs font-bold flex items-center justify-between lg:justify-center gap-2 transition-colors cursor-pointer shrink-0"
+                    title="Ir a los reportes reales de la comunidad"
+                  >
+                    <span>
+                      💬 Reportes en {shortBeachName}{beachReports.length > 0 ? ` (${beachReports.length})` : ''}
+                    </span>
+                    <span className="text-blue-600 font-extrabold">↓</span>
+                  </button>
+                );
+              })()}
             </div>
 
             {/* BARRA PANORÁMICA DE TENDENCIA GENERAL DEL DÍA (HITO 29 / PUNTO 1) */}
@@ -6769,6 +6863,22 @@ export default function App() {
                         return `Hoy, ${rawH}`;
                       })()}
                     </span>
+                  </div>
+
+                  {/* Hito 53.2: Acceso técnico «Boya vs Previsiones» movido aquí (fuera de la fila de días) */}
+                  <div className="pt-2 border-t border-cyan-800/40 flex items-center justify-between gap-2">
+                    <span className="text-[10px] text-slate-400 font-medium">Auditoría de modelos:</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('comparison');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="text-[11px] font-extrabold text-indigo-200 hover:text-white bg-indigo-900/60 hover:bg-indigo-800/80 border border-indigo-500/40 px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    >
+                      <Anchor size={13} className="text-cyan-300" />
+                      <span>Boya vs Previsiones</span>
+                    </button>
                   </div>
                 </div>
 
@@ -7578,7 +7688,21 @@ export default function App() {
           </div>
         ) : (
               <div className="space-y-6 text-left w-full">
-                
+                {/* Hito 53.2: Cabecera clara con botón de retorno cuando el usuario abre Boya vs Previsiones */}
+                <div className="bg-indigo-50/90 border border-indigo-200 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-indigo-900">
+                    <Anchor size={17} className="text-indigo-600 shrink-0" />
+                    <span className="font-extrabold text-xs sm:text-sm">Comparativa Técnica: Boya Real vs Previsiones (GFS / ECMWF)</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('forecast')}
+                    className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs"
+                  >
+                    ← Volver a la previsión
+                  </button>
+                </div>
+
                 {/* Selector de Nado Histórico y Ficha de Análisis */}
                 <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm">
                   <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-4">
@@ -8082,7 +8206,7 @@ export default function App() {
         )}
 
         {/* COMUNIDAD OPENWATER: FEED DE REPORTES Y ACCIÓN DE COLABORACIÓN */}
-        <div className="mt-8 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-6">
+        <div id="comunidad-openwater-feed" className="mt-8 scroll-mt-4 bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-6">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center border-b border-slate-100 pb-4 gap-4">
             <div>
               <h2 className="text-lg font-black text-slate-800 flex items-center gap-2">
