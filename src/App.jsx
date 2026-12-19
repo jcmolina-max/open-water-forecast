@@ -5123,8 +5123,17 @@ export default function App() {
               const vis = visibility !== undefined ? visibility : 10000;
               const isEarlyMorning = displayHour >= 5 && displayHour <= 10;
 
-              // CASO A (Hito 38): NIEBLA SATURADA DE RADIACIÓN / LLOVIZNA EN ORILLA ("Calabobos")
-              if (humidity >= 85 && deltaDewAir <= 2.0 && isLandOrCalmWind && isEarlyMorning) {
+              const isFogOrDrizzleCode = (wCode === 45 || wCode === 48 || (wCode >= 51 && wCode <= 57));
+
+              // CASO A (Hito 38 / afinado 53.8): NIEBLA SATURADA DE RADIACIÓN / LLOVIZNA EN ORILLA ("Calabobos")
+              // Exige evidencia real en visibilidad (<5 km), código meteo de niebla/llovizna o precipitación para evitar falsos positivos en mañanas húmedas claras
+              if (
+                humidity >= 85 &&
+                deltaDewAir <= 2.0 &&
+                isLandOrCalmWind &&
+                isEarlyMorning &&
+                (vis < 5000 || isFogOrDrizzleCode || rainMm >= 0.1 || (Number(rainProb) || 0) >= 40)
+              ) {
                 isSaturatedFogDrizzle = true;
                 taroRisk = "SaturadaLlovizna";
               }
@@ -5225,6 +5234,9 @@ export default function App() {
                 visColor = "text-red-600 font-black animate-pulse";
             } else if (taroRisk === "Moderado" || (!localClimateDown && visibility < 3000)) {
                 visText = "Reducida (1-3 km)";
+                visColor = "text-amber-600 font-bold";
+            } else if (taroRisk === "SaturadaLlovizna") {
+                visText = visibility < 5000 ? "Moderada (Bruma/Llovizna)" : "Húmeda (Llovizna/Bruma)";
                 visColor = "text-amber-600 font-bold";
             } else if (taroRisk === "Bruma" || (!localClimateDown && visibility < 6000)) {
                 visText = "Moderada (3-6 km)";
