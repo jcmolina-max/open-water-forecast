@@ -46,11 +46,11 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.9 - Auditoría Bloque 2: Telemetría, Visor, Termoclina, Mareas, Reportes y 5d)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.10 - Auditoría Bloque 3: Panel Admin Completo)
 const APP_BUILD_INFO = {
-  version: "v9.4.53-9",
-  hito: "HITO_53_9",
-  nombreHito: "Auditoría Bloque 2: Telemetría, Visor, Termoclina, Mareas, Reportes y 5d",
+  version: "v9.4.53-10",
+  hito: "HITO_53_10",
+  nombreHito: "Auditoría Bloque 3: Panel Admin (Factores, Triangulación, Cruzado y Brújula)",
   rama: "MEJORAS",
   fechaBuild: "2026-12-19"
 };
@@ -3568,8 +3568,8 @@ export default function App() {
     const measureAndSnap = () => {
       if (!chartScrollRef.current) return;
       const w = chartScrollRef.current.clientWidth;
-      if (w > 0 && Math.abs(w - chartViewportWidth) > 3) {
-        setChartViewportWidth(w);
+      if (w > 0) {
+        setChartViewportWidth(prev => (Math.abs(w - prev) > 3 ? w : prev));
       }
       chartScrollRef.current.scrollLeft = Math.max(0, chartScrollRef.current.scrollWidth - chartScrollRef.current.clientWidth);
     };
@@ -3580,8 +3580,8 @@ export default function App() {
       ro = new ResizeObserver(() => {
         if (!chartScrollRef.current) return;
         const w = chartScrollRef.current.clientWidth;
-        if (w > 0 && Math.abs(w - chartViewportWidth) > 3) {
-          setChartViewportWidth(w);
+        if (w > 0) {
+          setChartViewportWidth(prev => (Math.abs(w - prev) > 3 ? w : prev));
         }
       });
       ro.observe(el);
@@ -3590,7 +3590,7 @@ export default function App() {
       cancelAnimationFrame(raf);
       if (ro) ro.disconnect();
     };
-  }, [isAdminModalOpen, isAdminAuthorized, adminTab, chartRange, chartBeach, chartSnapTick, beachData, rawMarineData, chartViewportWidth]);
+  }, [isAdminModalOpen, isAdminAuthorized, adminTab, chartRange, chartBeach, chartSnapTick, beachData, rawMarineData]);
 
   // Pronóstico contextual reactivo para los formularios de reporte (Hito 47)
   const swimmerForecast = useMemo(() => getForecastForSlot(swimmerPlaya, swimmerFechaNado, swimmerHoraNado, beachData, comparisonForecast, selectedBeach, cloudConfigSectores), [swimmerPlaya, swimmerFechaNado, swimmerHoraNado, beachData, comparisonForecast, selectedBeach, cloudConfigSectores]);
@@ -5915,7 +5915,13 @@ export default function App() {
 
   function handleVerifyPin(e) {
     e.preventDefault();
-    if (btoa(adminPin.trim()) === "NjYxMQ==") {
+    let encodedPin = '';
+    try {
+      encodedPin = btoa(adminPin.trim());
+    } catch (err) {
+      encodedPin = '';
+    }
+    if (encodedPin === "NjYxMQ==") {
       setIsAdminAuthorized(true);
       setReportStatus(null);
     } else {
@@ -5924,22 +5930,21 @@ export default function App() {
   };
 
   /**
-   * HITO 47: Carga asistida inteligente en 1 clic de los datos oficiales de Boya Real Portus
+   * HITO 47 / 53.10: Carga asistida inteligente en 1 clic de los datos oficiales de Boya Real Portus
    */
   const handleAdminAutoFillBuoy = () => {
     setAdminAutoLoadStatus(null);
+    const isNumVal = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
     const cleanH = cleanHourString(adminHoraNado);
     const targetTs = new Date(`${adminFechaNado}T${cleanH}:00`).getTime();
     
-    // 1. Buscar en historial horario de boya real (lectura más cercana en ±90 min)
+    // 1. Buscar en historial horario de boya real (lectura más cercana en ±120 min)
     let matched = null;
     let minDiff = Infinity;
     
     if (Array.isArray(boyaRealHourlyHistory) && boyaRealHourlyHistory.length > 0) {
       for (const b of boyaRealHourlyHistory) {
-        // Ignorar registros vacíos o parciales donde Puertos del Estado no emitió altura ni temperatura
-        const hasValidData = (b.altura !== null && b.altura !== undefined && !isNaN(b.altura) && b.altura !== '') ||
-                             (b.tempAgua !== null && b.tempAgua !== undefined && !isNaN(b.tempAgua) && b.tempAgua !== '');
+        const hasValidData = isNumVal(b.altura) || isNumVal(b.tempAgua);
         if (!hasValidData) continue;
 
         let bTs = 0;
@@ -5963,82 +5968,111 @@ export default function App() {
     }
 
     if (matched) {
-      const bAlt = (matched.altura !== null && matched.altura !== undefined && !isNaN(matched.altura))
+      const bAlt = isNumVal(matched.altura)
         ? Number(matched.altura).toFixed(2)
-        : (portusRealData && portusRealData.altura ? String(portusRealData.altura) : (latestBuoyHeight ? String(latestBuoyHeight) : ''));
+        : (isNumVal(activeBuoyReading?.altura) ? Number(activeBuoyReading.altura).toFixed(2) : (isNumVal(portusRealData?.altura) ? String(portusRealData.altura) : (latestBuoyHeight ? String(latestBuoyHeight) : '')));
       if (bAlt) setAdminBoyaAltura(bAlt);
 
-      const bTemp = (matched.tempAgua !== null && matched.tempAgua !== undefined && !isNaN(matched.tempAgua))
+      const bTemp = isNumVal(matched.tempAgua)
         ? Number(matched.tempAgua).toFixed(1)
-        : (portusRealData && portusRealData.tempAgua ? String(portusRealData.tempAgua) : (latestBuoyTemp ? String(latestBuoyTemp) : ''));
+        : (isNumVal(activeBuoyReading?.tempAgua) ? Number(activeBuoyReading.tempAgua).toFixed(1) : (isNumVal(portusRealData?.tempAgua) ? String(portusRealData.tempAgua) : (latestBuoyTemp ? String(latestBuoyTemp) : '')));
       if (bTemp) setAdminBoyaTemp(bTemp);
 
-      const bDir = (matched.dirOla !== null && matched.dirOla !== undefined && !isNaN(matched.dirOla))
-        ? Math.round(matched.dirOla)
-        : (portusRealData && portusRealData.dirOleaje ? Math.round(portusRealData.dirOleaje) : (latestBuoyDir ? Math.round(latestBuoyDir) : null));
+      const bDir = isNumVal(matched.dirOla)
+        ? Math.round(Number(matched.dirOla))
+        : (isNumVal(activeBuoyReading?.dirOleaje) ? Math.round(Number(activeBuoyReading.dirOleaje)) : (isNumVal(portusRealData?.dirOleaje) ? Math.round(Number(portusRealData.dirOleaje)) : (isNumVal(latestBuoyDir) ? Math.round(Number(latestBuoyDir)) : null)));
       if (bDir !== null) {
         setAdminBoyaDireccion(String(bDir));
         setAdminWavePropDir(String(((bDir + 180) % 360)));
       }
 
-      if (matched.periodo !== null && matched.periodo !== undefined && !isNaN(matched.periodo)) {
+      if (isNumVal(matched.periodo)) {
         setAdminBoyaPeriodo(Number(matched.periodo).toFixed(1));
-      } else if (portusRealData && (portusRealData.periodoPico || portusRealData.periodoMedio)) {
-        setAdminBoyaPeriodo(String(portusRealData.periodoPico || portusRealData.periodoMedio));
+      } else if (isNumVal(activeBuoyReading?.periodo)) {
+        setAdminBoyaPeriodo(Number(activeBuoyReading.periodo).toFixed(1));
+      } else if (portusRealData && (isNumVal(portusRealData.periodoPico) || isNumVal(portusRealData.periodoMedio))) {
+        setAdminBoyaPeriodo(String(portusRealData.periodoPico ?? portusRealData.periodoMedio));
       }
 
-      if (matched.vientoKnots !== null && matched.vientoKnots !== undefined && !isNaN(matched.vientoKnots)) {
+      let loadedWindTxt = '—';
+      if (isNumVal(matched.vientoKnots)) {
         const kts = Number(matched.vientoKnots).toFixed(1);
-        const ms = (matched.vientoKnots / 1.94384).toFixed(1);
+        const ms = (Number(matched.vientoKnots) / 1.94384).toFixed(1);
         setAdminRealVientoFza(`${kts} kts (${ms} m/s)`);
         setAdminVientoMs(ms);
-      } else if (portusRealData && portusRealData.vientoNudos) {
+        loadedWindTxt = `${kts} kt`;
+      } else if (isNumVal(activeBuoyReading?.vientoNudos)) {
+        const kts = Number(activeBuoyReading.vientoNudos).toFixed(1);
+        setAdminRealVientoFza(`${kts} kts`);
+        if (isNumVal(activeBuoyReading.vientoMs)) setAdminVientoMs(String(activeBuoyReading.vientoMs));
+        loadedWindTxt = `${kts} kt`;
+      } else if (isNumVal(portusRealData?.vientoNudos)) {
         setAdminRealVientoFza(`${portusRealData.vientoNudos} kts`);
-        if (portusRealData.vientoMs) setAdminVientoMs(String(portusRealData.vientoMs));
+        if (isNumVal(portusRealData.vientoMs)) setAdminVientoMs(String(portusRealData.vientoMs));
+        loadedWindTxt = `${portusRealData.vientoNudos} kt`;
       }
 
-      if (matched.dirViento !== null && matched.dirViento !== undefined && !isNaN(matched.dirViento)) {
-        const card = getWindDirection(matched.dirViento).replace(/[^A-Z]/g, '').trim();
-        setAdminRealVientoDir(card || `${Math.round(matched.dirViento)}º`);
-      } else if (portusRealData && portusRealData.dirViento) {
-        const card = getWindDirection(portusRealData.dirViento).replace(/[^A-Z]/g, '').trim();
-        setAdminRealVientoDir(card || `${portusRealData.dirViento}º`);
+      const rawWDir = isNumVal(matched.dirViento)
+        ? Number(matched.dirViento)
+        : (isNumVal(activeBuoyReading?.dirViento) ? Number(activeBuoyReading.dirViento) : (isNumVal(portusRealData?.dirViento) ? Number(portusRealData.dirViento) : null));
+      if (rawWDir !== null) {
+        const card = getWindDirection(rawWDir).replace(/[^A-Z]/g, '').trim();
+        setAdminRealVientoDir(card || `${Math.round(rawWDir)}º`);
       }
 
       setAdminAutoLoadStatus({
         type: 'success',
-        text: `⚡ Datos cargados de Boya (${matched.hora || cleanH}): Hs ${bAlt ? bAlt + 'm' : '—'}, ${bTemp ? bTemp + 'ºC' : '—'}, ${matched.vientoKnots ? Number(matched.vientoKnots).toFixed(1) + ' kt' : (portusRealData?.vientoNudos ? portusRealData.vientoNudos + ' kt' : '—')}`
+        text: `⚡ Datos cargados de Boya (${matched.hora || cleanH}): Hs ${bAlt ? bAlt + 'm' : '—'}, ${bTemp ? bTemp + 'ºC' : '—'}, ${loadedWindTxt}`
       });
-    } else if (portusRealData || latestBuoyHeight) {
-      // Fallback a última telemetría viva disponible de Boya
-      if (portusRealData && portusRealData.altura) setAdminBoyaAltura(String(portusRealData.altura));
-      else if (latestBuoyHeight) setAdminBoyaAltura(String(latestBuoyHeight));
+    } else if (activeBuoyReading?.hasOfficial || portusRealData || latestBuoyHeight) {
+      // Fallback a última telemetría viva disponible (priorizando Proxy Edge 1514/4505)
+      let loadedAlt = null;
+      if (isNumVal(activeBuoyReading?.altura)) {
+        loadedAlt = Number(activeBuoyReading.altura).toFixed(2);
+        setAdminBoyaAltura(loadedAlt);
+      } else if (isNumVal(portusRealData?.altura)) {
+        loadedAlt = String(portusRealData.altura);
+        setAdminBoyaAltura(loadedAlt);
+      } else if (latestBuoyHeight) {
+        loadedAlt = String(latestBuoyHeight);
+        setAdminBoyaAltura(loadedAlt);
+      }
 
-      if (portusRealData && portusRealData.tempAgua) setAdminBoyaTemp(String(portusRealData.tempAgua));
+      if (isNumVal(activeBuoyReading?.tempAgua)) setAdminBoyaTemp(Number(activeBuoyReading.tempAgua).toFixed(1));
+      else if (isNumVal(portusRealData?.tempAgua)) setAdminBoyaTemp(String(portusRealData.tempAgua));
       else if (latestBuoyTemp) setAdminBoyaTemp(String(latestBuoyTemp));
 
-      if (portusRealData && (portusRealData.periodoPico || portusRealData.periodoMedio)) setAdminBoyaPeriodo(String(portusRealData.periodoPico || portusRealData.periodoMedio));
+      if (isNumVal(activeBuoyReading?.periodo)) setAdminBoyaPeriodo(Number(activeBuoyReading.periodo).toFixed(1));
+      else if (portusRealData && (isNumVal(portusRealData.periodoPico) || isNumVal(portusRealData.periodoMedio))) setAdminBoyaPeriodo(String(portusRealData.periodoPico ?? portusRealData.periodoMedio));
       else if (latestBuoyPeriod) setAdminBoyaPeriodo(String(latestBuoyPeriod));
 
-      if (portusRealData && portusRealData.dirOleaje) {
-        setAdminBoyaDireccion(String(portusRealData.dirOleaje));
-        setAdminWavePropDir(String(((Number(portusRealData.dirOleaje) + 180) % 360)));
-      } else if (latestBuoyDir) {
-        setAdminBoyaDireccion(String(latestBuoyDir));
+      const liveDir = isNumVal(activeBuoyReading?.dirOleaje)
+        ? Math.round(Number(activeBuoyReading.dirOleaje))
+        : (isNumVal(portusRealData?.dirOleaje) ? Math.round(Number(portusRealData.dirOleaje)) : (isNumVal(latestBuoyDir) ? Math.round(Number(latestBuoyDir)) : null));
+      if (liveDir !== null) {
+        setAdminBoyaDireccion(String(liveDir));
+        setAdminWavePropDir(String(((liveDir + 180) % 360)));
       }
 
-      if (portusRealData && portusRealData.vientoNudos) {
+      if (isNumVal(activeBuoyReading?.vientoNudos)) {
+        setAdminRealVientoFza(`${Number(activeBuoyReading.vientoNudos).toFixed(1)} kts`);
+        if (isNumVal(activeBuoyReading.vientoMs)) setAdminVientoMs(String(activeBuoyReading.vientoMs));
+      } else if (isNumVal(portusRealData?.vientoNudos)) {
         setAdminRealVientoFza(`${portusRealData.vientoNudos} kts`);
-        if (portusRealData.vientoMs) setAdminVientoMs(String(portusRealData.vientoMs));
+        if (isNumVal(portusRealData.vientoMs)) setAdminVientoMs(String(portusRealData.vientoMs));
       }
-      if (portusRealData && portusRealData.dirViento) {
-        const card = getWindDirection(portusRealData.dirViento).replace(/[^A-Z]/g, '').trim();
-        setAdminRealVientoDir(card || `${portusRealData.dirViento}º`);
+
+      const liveWDir = isNumVal(activeBuoyReading?.dirViento)
+        ? Number(activeBuoyReading.dirViento)
+        : (isNumVal(portusRealData?.dirViento) ? Number(portusRealData.dirViento) : null);
+      if (liveWDir !== null) {
+        const card = getWindDirection(liveWDir).replace(/[^A-Z]/g, '').trim();
+        setAdminRealVientoDir(card || `${Math.round(liveWDir)}º`);
       }
 
       setAdminAutoLoadStatus({
         type: 'info',
-        text: `⚡ Cargada última telemetría en vivo disponible de Boya (Hs: ${adminBoyaAltura || latestBuoyHeight || '—'}m)`
+        text: `⚡ Cargada última telemetría en vivo disponible de Boya (Hs: ${loadedAlt || '—'}m)`
       });
     } else {
       setAdminAutoLoadStatus({
@@ -6056,9 +6090,14 @@ export default function App() {
     try {
       const targetUrl = typeof APPS_SCRIPT_WEBHOOK !== 'undefined' ? APPS_SCRIPT_WEBHOOK : (typeof WEBHOOK_URL !== 'undefined' ? WEBHOOK_URL : '');
       const res = await fetch(`${targetUrl}?action=archivar_datos&dias=60`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      alert(`✅ Archivado completado:\n\n${data.mensaje || 'Registros archivados con éxito.'}`);
-      fetchCalibrationHistory();
+      if (data && (data.status === 'error' || data.success === false)) {
+        alert(`⚠️ Error al archivar:\n\n${data.message || data.mensaje || 'Error devuelto por Google Apps Script.'}`);
+      } else {
+        alert(`✅ Archivado completado:\n\n${data?.mensaje || 'Registros archivados con éxito.'}`);
+        fetchCalibrationHistory();
+      }
     } catch (err) {
       alert("Aviso: Solicitud enviada. Si tu navegador bloquea la lectura directa por CORS, recuerda que también puedes ejecutar el archivado desde el menú '🌊 OpenWater Admin' en Google Sheets.");
     } finally {
@@ -9960,7 +9999,11 @@ export default function App() {
                       <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 rounded-2xl border border-slate-200/90 shadow-2xs">
                         <button
                           type="button"
-                          onClick={() => { setAdminReportMode('full'); setAdminIsAlert(false); }}
+                          onClick={() => {
+                            setAdminReportMode('full');
+                            setAdminIsAlert(false);
+                            if (adminPlaya === 'todas') setAdminPlaya(selectedBeach);
+                          }}
                           className={`py-2 px-1.5 rounded-xl text-[11px] font-black transition-all flex items-center justify-center gap-1 cursor-pointer text-center ${
                             adminReportMode === 'full' 
                               ? 'bg-indigo-600 text-white shadow-sm border border-indigo-700' 
@@ -9971,7 +10014,11 @@ export default function App() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => { setAdminReportMode('buoy_only'); setAdminIsAlert(false); }}
+                          onClick={() => {
+                            setAdminReportMode('buoy_only');
+                            setAdminIsAlert(false);
+                            if (adminPlaya === 'todas') setAdminPlaya(selectedBeach);
+                          }}
                           className={`py-2 px-1.5 rounded-xl text-[11px] font-black transition-all flex items-center justify-center gap-1 cursor-pointer text-center ${
                             adminReportMode === 'buoy_only' 
                               ? 'bg-blue-600 text-white shadow-sm border border-blue-700' 
@@ -10863,29 +10910,29 @@ export default function App() {
                           const bName = BEACHES[bKey]?.name.split(',')[0] || bKey;
 
                           function scaleToMeters(val) {
-                            const v = Number(val);
-                            if (v === 1) return 0.05;
-                            if (v === 2) return 0.20;
-                            if (v === 3) return 0.45;
-                            if (v === 4) return 0.80;
-                            if (v === 5) return 1.20;
-                            return 0.3;
+                            const m = swimmerScaleToMeters(val);
+                            return m !== null ? m : 0.3;
                           }
 
                           function saveFactorChangeToCloud(bKey, secKey, fixedVal, nowTs, bName, extraTelem = {}) {
-                            // 1. Actualizar el estado de cloudConfigSectores en vivo para que la UI muestre el nuevo factor de inmediato
+                            // 1. Actualizar el estado de cloudConfigSectores en vivo (clon inmutable) para que la UI muestre el nuevo factor de inmediato
                             const isFuerte = secKey.endsWith('_fuerte');
                             const secBaseKey = secKey.replace(/_(suave|fuerte)$/, '');
 
                             if (cloudConfigSectores && cloudConfigSectores[bKey] && Array.isArray(cloudConfigSectores[bKey].sectors)) {
-                              const updatedCloud = { ...cloudConfigSectores };
-                              const secObj = findCloudSectorById(updatedCloud[bKey].sectors, secBaseKey);
-                              if (secObj) {
-                                if (isFuerte) secObj.factor_fuerte = fixedVal;
-                                else secObj.factor_suave = fixedVal;
-                              }
+                              const targetSec = findCloudSectorById(cloudConfigSectores[bKey].sectors, secBaseKey);
+                              const clonedSectors = cloudConfigSectores[bKey].sectors.map((s) => {
+                                if (s !== targetSec) return s;
+                                return isFuerte
+                                  ? { ...s, factor_fuerte: fixedVal }
+                                  : { ...s, factor_suave: fixedVal };
+                              });
+                              const updatedCloud = {
+                                ...cloudConfigSectores,
+                                [bKey]: { ...cloudConfigSectores[bKey], sectors: clonedSectors }
+                              };
                               setCloudConfigSectores(updatedCloud);
-                              localStorage.setItem('openwater_config_sectores', JSON.stringify(updatedCloud));
+                              try { localStorage.setItem('openwater_config_sectores', JSON.stringify(updatedCloud)); } catch (e) {}
                             }
 
                             const storageKey = `${bKey}_${secKey}`;
@@ -11102,7 +11149,8 @@ export default function App() {
                                     return true;
                                   });
 
-                                  const recentLogs = postApprovalLogs.slice(-5);
+                                  // postApprovalLogs está ordenado más reciente primero (índice 0) -> tomar los 5 MÁS RECIENTES
+                                  const recentLogs = postApprovalLogs.slice(0, 5);
                                   const countRecent = recentLogs.length;
 
                                   let suggestedRecentFactor = null;
@@ -11139,10 +11187,10 @@ export default function App() {
                                   const isCloudOverridden = cloudFactorVal !== null;
                                   const isLocalOverridden = adminManualScaleFactors && adminManualScaleFactors[storageKey] !== undefined && adminManualScaleFactors[storageKey] !== null;
 
-                                  // Cuadrilátero: Factor propuesto óptimo, estado de verificación y desvío vs activo
-                                  const cuadrilateroProposedFactor = suggestedGlobalFactor !== null 
-                                    ? suggestedGlobalFactor 
-                                    : (suggestedRecentFactor !== null ? suggestedRecentFactor : null);
+                                  // Cuadrilátero: Priorizar ventana reciente cuando hay >=3 nados post-aprobación; si no, histórico global
+                                  const cuadrilateroProposedFactor = (countRecent >= 3 && suggestedRecentFactor !== null)
+                                    ? suggestedRecentFactor
+                                    : (suggestedGlobalFactor !== null ? suggestedGlobalFactor : suggestedRecentFactor);
 
                                   const isVerificado = totalLogsCount >= 3;
                                   const isEnObservacion = totalLogsCount >= 1 && totalLogsCount < 3;
@@ -11326,16 +11374,20 @@ export default function App() {
                                             type="button"
                                             onClick={() => {
                                               const nowTs = Date.now();
+                                              const resetVal = parseFloat(Number(sec.defaultFactor).toFixed(2));
                                               const updated = { ...adminManualScaleFactors };
                                               delete updated[storageKey];
                                               const updatedTimes = { ...adminFactorApprovalTimes };
                                               delete updatedTimes[storageKey];
                                               setAdminManualScaleFactors(updated);
                                               setAdminFactorApprovalTimes(updatedTimes);
-                                              localStorage.setItem('openwater_admin_scale_factors', JSON.stringify(updated));
-                                              localStorage.setItem('openwater_admin_approval_times', JSON.stringify(updatedTimes));
+                                              try {
+                                                localStorage.setItem('openwater_admin_scale_factors', JSON.stringify(updated));
+                                                localStorage.setItem('openwater_admin_approval_times', JSON.stringify(updatedTimes));
+                                              } catch (e) {}
+                                              saveFactorChangeToCloud(bKey, sec.key, resetVal, nowTs, bName);
                                               setDataRefreshKey(k => k + 1);
-                                              setFactorFeedbackMsg(`🔄 ¡Reset a Fábrica (${sec.defaultFactor.toFixed(2)}x) para ${bName}! Sincronizado.`);
+                                              setFactorFeedbackMsg(`🔄 ¡Reset a Fábrica (${resetVal.toFixed(2)}x) para ${bName}! Sincronizado en nube y local.`);
                                               setTimeout(() => setFactorFeedbackMsg(null), 4000);
                                             }}
                                             className="bg-rose-50 text-rose-700 hover:bg-rose-100 px-2.5 py-1.5 rounded-lg text-[10px] font-extrabold border border-rose-200 transition-all text-center flex items-center justify-center gap-1 cursor-pointer"
@@ -11358,10 +11410,7 @@ export default function App() {
                                               const repId = String(l.idRegistro || l.timestamp || l.horaNado || lIdx);
                                               const isDiscarded = discardedReportIds.includes(repId) || String(l.auditStatus || l.origenDato || l.notas || '').toUpperCase().includes("DESCARTADO");
                                               const waveVal = swimmerScaleToMeters(l.realOlas);
-                                              let rawH = l.horaNado ? String(l.horaNado) : '';
-                                              let cleanH = '';
-                                              const datePrefix = l.timestamp ? formatFriendlyDate(l.timestamp).split(',')[0] : '';
-                                              const swimTime = datePrefix ? (datePrefix + (cleanH ? ' ' + cleanH : '')) : (cleanH || 'Hoy');
+                                              const swimTime = formatSwimFriendly(l.fechaNado || l.fechaRegistro || l.timestamp, l.horaNado);
                                               const author = l.sensaciones ? l.sensaciones : (l.origenDato || 'Reporte');
 
                                               const orig = String(l.origenDato || '').trim().toLowerCase();
@@ -11376,9 +11425,9 @@ export default function App() {
                                               }
 
                                               const waveDisplay = (waveVal !== null && !isNaN(waveVal)) ? `${waveVal.toFixed(2)}m` : '—';
-                                              const logWDir = l.realVientoDir || l.boyaVientoDir || l.appVientoDir || l.boyaDireccion;
-                                              const logWaveDir = l.boyaDireccion || l.realVientoDir;
-                                              const computed5S = getSectorKeyForHour(bKey, logWaveDir, logWDir, l.appVientoNudos || 6.5, 26);
+                                              const logWDir = parseWindDirToDegrees(l.realVientoDirGrados || l.realVientoDir || l.boyaVientoDir || l.appVientoDir || l.boyaDireccion);
+                                              const logWaveDir = parseWindDirToDegrees(l.boyaDireccion || l.realVientoDir);
+                                              const computed5S = getSectorKeyForHour(bKey, logWaveDir, logWDir, l.realVientoKnots || l.appVientoNudos || 6.5, l.tempAire || 26);
                                               const label5S = computed5S.replace(/_(suave|fuerte)$/, '').toUpperCase();
 
                                               return (
@@ -11520,7 +11569,7 @@ export default function App() {
                           if (orig.includes('Admin: Factor') || orig.includes('Alerta') || orig.includes('Copernicus') || orig.includes('[ALERTA_OFICIAL]')) return false;
                           const bNorm = String(l.playa || '').toLowerCase().replace(/_/g, '').replace(/ /g, '');
                           const targetNorm = chartBeach.replace(/_/g, '').replace(/ /g, '');
-                          if (bNorm && !bNorm.includes(targetNorm) && !targetNorm.includes(bNorm)) return false;
+                          if (!bNorm || (!bNorm.includes(targetNorm) && !targetNorm.includes(bNorm))) return false;
                           return true;
                         });
 
@@ -11656,15 +11705,24 @@ export default function App() {
                             }
                           }
 
-                          if ((!bSlot || bSlot.item?.windS === '-') && rawWeatherData && rawWeatherData.hourly && Array.isArray(rawWeatherData.hourly.time)) {
+                          let satAirTemp = (bSlot?.item?.airTemp !== '-' && bSlot?.item?.airTemp !== undefined && bSlot?.item?.airTemp !== null && !isNaN(Number(bSlot.item.airTemp)))
+                            ? Number(bSlot.item.airTemp)
+                            : 22;
+                          if (rawWeatherData && rawWeatherData.hourly && Array.isArray(rawWeatherData.hourly.time)) {
                             const wIdx = rawWeatherData.hourly.time.indexOf(rIso);
                             if (wIdx !== -1) {
-                              const wKmh = rawWeatherData.hourly.wind_speed_10m?.[wIdx];
-                              if (wKmh !== undefined && wKmh !== null && !isNaN(Number(wKmh))) {
-                                satWind = parseFloat((Number(wKmh) / 1.852).toFixed(1));
+                              const tAirRaw = rawWeatherData.hourly.temperature_2m?.[wIdx];
+                              if (tAirRaw !== undefined && tAirRaw !== null && !isNaN(Number(tAirRaw))) {
+                                satAirTemp = Number(tAirRaw);
                               }
-                              if (rawWeatherData.hourly.wind_direction_10m?.[wIdx] != null) {
-                                windDir = rawWeatherData.hourly.wind_direction_10m[wIdx];
+                              if (!bSlot || bSlot.item?.windS === '-') {
+                                const wKmh = rawWeatherData.hourly.wind_speed_10m?.[wIdx];
+                                if (wKmh !== undefined && wKmh !== null && !isNaN(Number(wKmh))) {
+                                  satWind = parseFloat((Number(wKmh) / 1.852).toFixed(1));
+                                }
+                                if (rawWeatherData.hourly.wind_direction_10m?.[wIdx] != null) {
+                                  windDir = rawWeatherData.hourly.wind_direction_10m[wIdx];
+                                }
                               }
                             }
                           }
@@ -11716,9 +11774,9 @@ export default function App() {
                             }
                           }
 
-                          // Nuestra App Calibrada con el Motor Oficial de 10 Sectores
+                          // Nuestra App Calibrada con el Motor Oficial de 10 Sectores (usando tempAire real, no SST del agua)
                           const windKnotsForCalc = bWind !== null ? bWind : satWind;
-                          const scaleFactor = getBoyaScaleFactor(chartBeach, waveDir, windDir, windKnotsForCalc, satTemp);
+                          const scaleFactor = getBoyaScaleFactor(chartBeach, waveDir, windDir, windKnotsForCalc, satAirTemp);
                           let ourApp = parseFloat((rawSat * scaleFactor).toFixed(2));
                           if (chartBeach === selectedBeach && bSlot && bSlot.item && bSlot.item.swellH !== undefined && !isNaN(Number(bSlot.item.swellH))) {
                             ourApp = Number(bSlot.item.swellH);
@@ -11769,7 +11827,7 @@ export default function App() {
                             swimmerNotes: swNotes,
                             satTemp: parseFloat(satTemp.toFixed(1)),
                             ourAppTemp: parseFloat(satTemp.toFixed(1)),
-                            buoyTemp: bTemp !== null ? parseFloat(bTemp.toFixed(1)) : (isPast ? parseFloat((satTemp - 0.4).toFixed(1)) : null),
+                            buoyTemp: bTemp !== null ? parseFloat(bTemp.toFixed(1)) : null,
                             satWind: parseFloat(satWind.toFixed(1)),
                             ourAppWind: parseFloat(satWind.toFixed(1)),
                             buoyWind: bWind !== null ? parseFloat(bWind.toFixed(1)) : null
@@ -12339,12 +12397,15 @@ export default function App() {
                                     }`}>
                                       {activePoint.isPast ? '🔙 Pasado (Auditoría)' : '🔜 Futuro (Previsión)'}
                                     </span>
-                                    <span className="text-[9px] bg-white/10 text-slate-300 px-2 py-0.5 rounded-full capitalize">
-                                      {chartBeach.replace('_', ' ')}
+                                    <span className="text-[9px] bg-white/10 text-slate-300 px-2 py-0.5 rounded-full">
+                                      {BEACHES[chartBeach]?.name || chartBeach.replace(/_/g, ' ')}
                                     </span>
                                   </div>
 
                                   {(() => {
+                                    if (chartMetric !== 'waves') {
+                                      return <span className="text-[9.5px] text-slate-400 font-medium">{chartMetric === 'temp' ? 'Comparativa térmica (ºC)' : 'Comparativa viento (kn)'}</span>;
+                                    }
                                     const truthVal = activePoint.buoyWave !== null ? activePoint.buoyWave : activePoint.swimmerWave;
                                     if (truthVal === null) {
                                       return <span className="text-[9.5px] text-slate-400 font-medium">{activePoint.isPast ? 'Sin lectura de boya en hora' : 'Proyección a futuro'}</span>;
@@ -12428,7 +12489,7 @@ export default function App() {
                               
                               let avgSatError = 0;
                               let avgOurAppError = 0;
-                              let avgSesgoRatio = 1.20;
+                              let avgSesgoRatio = null;
 
                               if (count > 0) {
                                 const satErrSum = triangulated.reduce((acc, p) => acc + Math.abs(p.rawSatWave - p.buoyWave), 0);
@@ -12440,26 +12501,30 @@ export default function App() {
                                 avgSesgoRatio = (sesgoSum / count).toFixed(2);
                               }
 
-                              const improvementPercent = avgSatError > 0 
+                              const improvementPercent = (count > 0 && avgSatError > 0)
                                 ? Math.round(((avgSatError - avgOurAppError) / avgSatError) * 100)
-                                : 42;
+                                : null;
 
                               return (
                                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-left">
                                   <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                                    <span className="text-[8.5px] font-bold text-slate-500 uppercase block">🎯 Precisión de Nuestra App</span>
-                                    <strong className="text-sm font-black text-emerald-700 block mt-0.5">
-                                      +{Math.max(25, improvementPercent)}% precisión
+                                    <span className="text-[8.5px] font-bold text-slate-500 uppercase block">🎯 Precisión vs Satélite</span>
+                                    <strong className={`text-sm font-black block mt-0.5 ${improvementPercent === null ? 'text-slate-500' : improvementPercent >= 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                                      {improvementPercent !== null
+                                        ? `${improvementPercent >= 0 ? '+' : ''}${improvementPercent}% (${count}h)`
+                                        : 'Sin datos boya'}
                                     </strong>
-                                    <span className="text-[8px] text-slate-500 block">vs Satélite macro sin calibrar</span>
+                                    <span className="text-[8px] text-slate-500 block">
+                                      {count > 0 ? `MAE App ${avgOurAppError.toFixed(2)}m vs Sat ${avgSatError.toFixed(2)}m` : 'Requiere lecturas reales 1514'}
+                                    </span>
                                   </div>
 
                                   <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                                    <span className="text-[8.5px] font-bold text-slate-500 uppercase block">📐 Factor Escala Orilla</span>
+                                    <span className="text-[8.5px] font-bold text-slate-500 uppercase block">📐 Relación Boya/Sat</span>
                                     <strong className="text-sm font-black text-indigo-700 block mt-0.5">
-                                      {avgSesgoRatio}x
+                                      {avgSesgoRatio !== null ? `${avgSesgoRatio}x` : '—'}
                                     </strong>
-                                    <span className="text-[8px] text-slate-500 block">Relación Boya / Satélite</span>
+                                    <span className="text-[8px] text-slate-500 block">Sesgo real Boya / Satélite</span>
                                   </div>
 
                                   <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
@@ -12634,13 +12699,15 @@ export default function App() {
                           endTs = nowTs;
                         }
 
-                        // 2. Filtrar logs de calibración y reportes de nadadores
+                        // 2. Filtrar logs de calibración y reportes de nadadores (excluye FactorConfig, alertas y filas sin playa)
                         const relevantLogs = calibrationHistory.filter(l => {
+                          const rt = getRecordType(l);
+                          if (rt === 'system_factor' || rt === 'admin_alert') return false;
                           const orig = String(l.origenDato || '').trim();
-                          if (orig.includes('Alerta') || orig.includes('Copernicus') || orig.includes('[ALERTA_OFICIAL]')) return false;
+                          if (orig.includes('Copernicus') || orig.includes('[ALERTA_OFICIAL]')) return false;
                           const bNorm = String(l.playa || '').toLowerCase().replace(/_/g, '').replace(/ /g, '');
                           const targetNorm = crossBeach.replace(/_/g, '').replace(/ /g, '');
-                          if (bNorm && !bNorm.includes(targetNorm) && !targetNorm.includes(bNorm)) return false;
+                          if (!bNorm || (!bNorm.includes(targetNorm) && !targetNorm.includes(bNorm))) return false;
                           return true;
                         });
 
@@ -12664,9 +12731,10 @@ export default function App() {
 
                             if (slotTs < startTs || slotTs > endTs) continue;
 
-                            // A. Previsión Satélite (ECMWF)
+                            // A. Previsión Satélite (Marino en rawMarineData + Viento/Aire reales en rawWeatherData)
                             let satWave = null;
                             let satTemp = null;
+                            let satAirTemp = null;
                             let satWind = null;
                             let satWaveDir = null;
                             let satWindDir = null;
@@ -12674,11 +12742,35 @@ export default function App() {
                             if (rawMarineData && rawMarineData.hourly && Array.isArray(rawMarineData.hourly.time)) {
                               const mIdx = rawMarineData.hourly.time.indexOf(slotIso);
                               if (mIdx !== -1) {
-                                satWave = parseFloat(rawMarineData.hourly.wave_height?.[mIdx] || 0.25) || 0.25;
-                                satTemp = parseFloat(rawMarineData.hourly.sea_surface_temperature?.[mIdx] || 21.5) || 21.5;
-                                satWind = parseFloat(rawMarineData.hourly.wind_speed_10m?.[mIdx] || 6.0) || 6.0;
-                                satWaveDir = rawMarineData.hourly.wave_direction?.[mIdx];
-                                satWindDir = rawMarineData.hourly.wind_direction_10m?.[mIdx];
+                                const rawWaveM = rawMarineData.hourly.wave_height?.[mIdx];
+                                if (rawWaveM !== undefined && rawWaveM !== null && !isNaN(Number(rawWaveM))) {
+                                  satWave = parseFloat(Number(rawWaveM).toFixed(2));
+                                }
+                                const rawSstM = rawMarineData.hourly.sea_surface_temperature?.[mIdx];
+                                if (rawSstM !== undefined && rawSstM !== null && !isNaN(Number(rawSstM))) {
+                                  satTemp = parseFloat(Number(rawSstM).toFixed(1));
+                                }
+                                if (rawMarineData.hourly.wave_direction?.[mIdx] !== undefined && rawMarineData.hourly.wave_direction?.[mIdx] !== null) {
+                                  satWaveDir = Number(rawMarineData.hourly.wave_direction[mIdx]);
+                                }
+                              }
+                            }
+
+                            if (rawWeatherData && rawWeatherData.hourly && Array.isArray(rawWeatherData.hourly.time)) {
+                              const wIdx = rawWeatherData.hourly.time.indexOf(slotIso);
+                              if (wIdx !== -1) {
+                                const rawWindKmh = rawWeatherData.hourly.wind_speed_10m?.[wIdx];
+                                if (rawWindKmh !== undefined && rawWindKmh !== null && !isNaN(Number(rawWindKmh))) {
+                                  satWind = parseFloat((Number(rawWindKmh) / 1.852).toFixed(1));
+                                }
+                                const rawWDir = rawWeatherData.hourly.wind_direction_10m?.[wIdx];
+                                if (rawWDir !== undefined && rawWDir !== null && !isNaN(Number(rawWDir))) {
+                                  satWindDir = Number(rawWDir);
+                                }
+                                const rawTAir = rawWeatherData.hourly.temperature_2m?.[wIdx];
+                                if (rawTAir !== undefined && rawTAir !== null && !isNaN(Number(rawTAir))) {
+                                  satAirTemp = Number(rawTAir);
+                                }
                               }
                             }
 
@@ -12713,7 +12805,8 @@ export default function App() {
                               if (matchedHourly.periodo !== null && !isNaN(matchedHourly.periodo)) buoyTp = parseBoyaNum(matchedHourly.periodo, 1.0, 20.0);
                               if (matchedHourly.tempAgua !== null && !isNaN(matchedHourly.tempAgua)) buoyTemp = parseBoyaNum(matchedHourly.tempAgua, 10, 35);
                               if (matchedHourly.vientoKnots !== null && !isNaN(matchedHourly.vientoKnots)) buoyWind = parseBoyaNum(matchedHourly.vientoKnots, 0, 60);
-                              if (matchedHourly.vientoDir) buoyWindDir = matchedHourly.vientoDir;
+                              const rawBWindDir = matchedHourly.dirViento ?? matchedHourly.vientoDir;
+                              if (rawBWindDir !== undefined && rawBWindDir !== null && rawBWindDir !== '') buoyWindDir = rawBWindDir;
                               buoySource = 'Boya 1514 (Oficial)';
                             }
 
@@ -12733,11 +12826,11 @@ export default function App() {
                               }
                             }
 
-                            // C. Previsión Calibrada con el Motor Oficial de 10 Sectores (HITO 49: Cero Atajos 0.90)
-                            const waveDirForCalc = satWaveDir || (matchedLog ? (matchedLog.boyaVientoDir || matchedLog.appVientoDir) : 110);
-                            const windDirForCalc = satWindDir || waveDirForCalc;
+                            // C. Previsión Calibrada con el Motor Oficial de 10 Sectores (usando viento y tempAire reales)
+                            const waveDirForCalc = (satWaveDir !== null && satWaveDir !== undefined) ? satWaveDir : (matchedLog ? (matchedLog.boyaVientoDir || matchedLog.appVientoDir) : 110);
+                            const windDirForCalc = (satWindDir !== null && satWindDir !== undefined) ? satWindDir : waveDirForCalc;
                             const windKnotsForCalc = buoyWind !== null ? buoyWind : (satWind !== null ? satWind : 6.5);
-                            const tempForCalc = satTemp || 24;
+                            const tempForCalc = satAirTemp !== null ? satAirTemp : 22;
 
                             const hourSectorKey = getSectorKeyForHour(crossBeach, waveDirForCalc, windDirForCalc, windKnotsForCalc, tempForCalc);
                             const hourScaleFactor = getBoyaScaleFactor(crossBeach, waveDirForCalc, windDirForCalc, windKnotsForCalc, tempForCalc);
@@ -12749,7 +12842,7 @@ export default function App() {
                             let appTemp = satTemp;
                             let appWind = satWind;
 
-                            // D. Observación Real de Nadadores (Orilla) con soporte Multireporte + Frente B
+                            // D. Observación Real de Nadadores (Orilla) — excluyendo telemetría solo boya y cambios de factor
                             let swWave = null;
                             let swName = null;
                             let swNotes = null;
@@ -12759,8 +12852,8 @@ export default function App() {
                             let isSwDiscarded = false;
 
                             const swLogs = relevantLogs.filter(l => {
-                              const origLower = String(l.origenDato || '').toLowerCase();
-                              const isSw = origLower.includes('nadador') || origLower.includes('admin') || origLower.includes('calibraci') || (l.sensaciones && String(l.sensaciones).includes('[Nombre:'));
+                              const rt = getRecordType(l);
+                              const isSw = rt === 'swimmer_report' || rt === 'swimmer_msg' || rt === 'admin_report';
                               if (!isSw) return false;
                               const lTs = parseLogTimestamp(l);
                               return Math.abs(lTs - slotTs) <= 45 * 60 * 1000;
@@ -12920,9 +13013,12 @@ export default function App() {
                           ? (rowsWithRealFactor.reduce((acc, r) => acc + r.realEmpiricalFactor, 0) / rowsWithRealFactor.length).toFixed(2)
                           : null;
 
-                        // Obtener el factor activo oficial de Sheets para Levante Suave en esta playa
+                        // Factor real medio aplicado por el motor en las horas con reporte válido (o fallback del sector Levante en Sheets)
                         const activeSectorDef = cloudConfigSectores && cloudConfigSectores[crossBeach]?.sectors;
-                        const officialActiveFactor = (activeSectorDef && activeSectorDef.find(s => s.id === 'levante')?.factor_suave) || 0.70;
+                        const fallbackLevanteFactor = Number(findCloudSectorById(activeSectorDef, 'levante')?.factor_suave) || 0.70;
+                        const officialActiveFactor = rowsWithValidAppSwimmer.length > 0
+                          ? Number((rowsWithValidAppSwimmer.reduce((acc, r) => acc + (Number(r.hourScaleFactor) || fallbackLevanteFactor), 0) / rowsWithValidAppSwimmer.length).toFixed(2))
+                          : fallbackLevanteFactor;
 
                         return (
                           <div className="space-y-4">
@@ -13005,10 +13101,10 @@ export default function App() {
                                   <span className="text-[9px] text-slate-400 font-bold">Factor Real</span>
                                 </div>
                                 <div className="text-[9.5px] text-slate-500 font-semibold pt-1 border-t border-slate-100 flex items-center justify-between">
-                                  <span>Sheets: <b>{officialActiveFactor}x</b></span>
+                                  <span>Motor: <b>{officialActiveFactor}x</b></span>
                                   {avgEmpiricalFactor !== null && Math.abs(parseFloat(avgEmpiricalFactor) - officialActiveFactor) <= 0.05 ? (
                                     <span className="text-[9px] font-black text-emerald-600 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                                      ✓ 99% Coincidencia
+                                      ✓ En tolerancia (±0.05)
                                     </span>
                                   ) : avgEmpiricalFactor !== null ? (
                                     <button
@@ -13351,11 +13447,14 @@ export default function App() {
                         const pCoast2 = degToCartesian(coastAngle2, radius * 1.15);
                         const pFacingEnd = degToCartesian(activeFacing, radius * 1.05);
 
-                        // Previsión horaria en vivo de viento y ola para superponer flechas
-                        const currentWaveDir = (typeof beachData?.waveDir === 'number') ? beachData.waveDir : 120;
-                        const currentWindDir = (typeof beachData?.windDir === 'number') ? beachData.windDir : 100;
-                        const currentWindSpd = beachData?.windKnots || 5;
-                        const currentWaveH = beachData?.waveHeight || 0.1;
+                        // Previsión horaria en vivo real de viento y ola (desde beachData[1].hourly en la hora actual)
+                        const liveTodayHourly = (Array.isArray(beachData) && beachData[1]?.hourly) ? beachData[1].hourly : [];
+                        const nowHrNum = new Date().getHours();
+                        const liveHourSlot = liveTodayHourly.find(h => parseInt(String(h.time || '').split(':')[0], 10) === nowHrNum) || liveTodayHourly[Math.floor(liveTodayHourly.length / 2)] || liveTodayHourly[0] || null;
+                        const currentWaveDir = (liveHourSlot?.swellDir !== null && liveHourSlot?.swellDir !== undefined && Number.isFinite(Number(liveHourSlot.swellDir))) ? Number(liveHourSlot.swellDir) : activeFacing;
+                        const currentWindDir = (liveHourSlot?.windDir !== '-' && liveHourSlot?.windDir !== null && liveHourSlot?.windDir !== undefined && Number.isFinite(Number(liveHourSlot.windDir))) ? Number(liveHourSlot.windDir) : currentWaveDir;
+                        const currentWindSpd = (liveHourSlot?.windS !== '-' && liveHourSlot?.windS !== null && liveHourSlot?.windS !== undefined && Number.isFinite(Number(liveHourSlot.windS))) ? Number(liveHourSlot.windS) : 0;
+                        const currentWaveH = (liveHourSlot?.swellH !== null && liveHourSlot?.swellH !== undefined && Number.isFinite(Number(liveHourSlot.swellH))) ? Number(liveHourSlot.swellH).toFixed(2) : '0.00';
 
                         const pWindVector = degToCartesian(currentWindDir, radius * 0.75);
                         const pWaveVector = degToCartesian(currentWaveDir, radius * 0.85);
@@ -13393,7 +13492,14 @@ export default function App() {
                           });
                         };
 
-                        const updateSector = (secKey, val) => {
+                        const updateSector = (secKey, rawVal) => {
+                          let val = Number(rawVal);
+                          if (!Number.isFinite(val)) return;
+                          // Evitar solapamiento o inversión (min >= max) que rompe los arcos SVG
+                          if (secKey === 'lev_anortado') val = Math.min(val, sLevanteMax - 5);
+                          if (secKey === 'levante') val = Math.max(sLevAnortadoMax + 5, Math.min(val, sSurMax - 5));
+                          if (secKey === 'sur') val = Math.max(sLevanteMax + 5, Math.min(val, sPonienteMax - 5));
+                          if (secKey === 'poniente') val = Math.max(sSurMax + 5, Math.min(val, 355));
                           setCompassCustomSectors(prev => {
                             const next = {
                               ...prev,
@@ -13404,31 +13510,31 @@ export default function App() {
                           });
                         };
 
-                        // Función para guardar en Google Sheets directamente
+                        // Guardar geometría en localStorage de forma segura (sin enviar save_beach_config roto al Apps Script que sobrescribía Factor_Suave con NaN)
                         const saveConfigToGoogleSheets = async () => {
                           setIsSavingToSheets(true);
                           try {
-                            const payload = {
-                              action: 'save_beach_config',
-                              playa: compassBeachKey,
-                              lat: effectiveLat,
-                              lon: effectiveLon,
-                              facing: activeFacing,
-                              sectors: {
-                                lev_anortado: { min: 1, max: sLevAnortadoMax },
-                                levante:      { min: sLevAnortadoMax + 1, max: sLevanteMax },
-                                sur:          { min: sLevanteMax + 1, max: sSurMax },
-                                poniente:     { min: sSurMax + 1, max: sPonienteMax },
-                                terral:       { min: sPonienteMax + 1, max: 360 }
+                            const nextFacing = { ...(compassCustomFacing || {}), [compassBeachKey]: activeFacing };
+                            const nextSectors = {
+                              ...(compassCustomSectors || {}),
+                              [compassBeachKey]: {
+                                lev_anortado: sLevAnortadoMax,
+                                levante: sLevanteMax,
+                                sur: sSurMax,
+                                poniente: sPonienteMax
                               }
                             };
+                            setCompassCustomFacing(nextFacing);
+                            setCompassCustomSectors(nextSectors);
+                            try {
+                              localStorage.setItem('openwater_compass_facing', JSON.stringify(nextFacing));
+                              localStorage.setItem('openwater_compass_sectors', JSON.stringify(nextSectors));
+                            } catch (e) {}
 
-                            await fetch(WEBHOOK_URL, {
-                              method: 'POST',
-                              mode: 'no-cors',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify(payload)
-                            });
+                            const geomRow = `${compassBeachKey};${BEACHES[compassBeachKey]?.name || compassBeachKey};${effectiveLat.toFixed(6)};${effectiveLon.toFixed(6)};${activeFacing};1-${sLevAnortadoMax};${sLevAnortadoMax + 1}-${sLevanteMax};${sLevanteMax + 1}-${sSurMax};${sSurMax + 1}-${sPonienteMax};${sPonienteMax + 1}-360`;
+                            if (navigator?.clipboard?.writeText) {
+                              await navigator.clipboard.writeText(geomRow).catch(() => {});
+                            }
 
                             setCompassSavedToast(true);
                             setTimeout(() => setCompassSavedToast(false), 3500);
@@ -13440,21 +13546,25 @@ export default function App() {
                         };
 
                         // Función para copiar la calibración a formato Google Sheets
-                        const copyConfigForSheets = () => {
+                        const copyConfigForSheets = async () => {
                           const csvText = [
                             `ID_Playa;ID_Sector;Nombre_Sector;Grado_Min;Grado_Max;Factor_Suave;Factor_Fuerte;Umbral_Viento_Knots;Aviso_Especial_Nadador`,
-                            `${compassBeachKey};lev_anortado;🧭 Levante Anortado;1;${sLevAnortadoMax};0.40;0.60;10;Entrada cerrada tierra/mar.`,
-                            `${compassBeachKey};levante;🌊 Levante;${sLevAnortadoMax + 1};${sLevanteMax};0.60;0.85;10;Mar de fondo / Rompiente orillera.`,
-                            `${compassBeachKey};sur;⚓ Sur;${sLevanteMax + 1};${sSurMax};0.50;0.70;8;Amplificador térmico / Mar picado.`,
-                            `${compassBeachKey};poniente;💨 Poniente;${sSurMax + 1};${sPonienteMax};0.35;0.45;8;Chop rápido / Boost térmico mediodía.`,
-                            `${compassBeachKey};terral;🏔️ Poniente-Terral;${sPonienteMax + 1};360;0.15;0.20;12;Orilla plato / balsa total.`
+                            `${compassBeachKey};lev_anortado;🧭 Levante Anortado;1;${sLevAnortadoMax};0.40;0.60;12;Entrada cerrada tierra/mar.`,
+                            `${compassBeachKey};levante;🌊 Levante;${sLevAnortadoMax + 1};${sLevanteMax};0.55;0.80;12;Mar de fondo / Rompiente orillera.`,
+                            `${compassBeachKey};sur;⚓ Sur;${sLevanteMax + 1};${sSurMax};0.50;0.70;12;Amplificador térmico / Mar picado.`,
+                            `${compassBeachKey};poniente;💨 Poniente;${sSurMax + 1};${sPonienteMax};0.50;0.65;12;Chop rápido / Boost térmico mediodía.`,
+                            `${compassBeachKey};terral;🏔️ Poniente-Terral;${sPonienteMax + 1};360;0.25;0.20;12;Orilla plato / balsa total.`
                           ].join('\n');
 
                           try {
-                            navigator.clipboard.writeText(csvText);
-                            setCompassCopiedToast(true);
-                            setTimeout(() => setCompassCopiedToast(false), 3000);
-                          } catch(e) {}
+                            if (navigator?.clipboard?.writeText) {
+                              await navigator.clipboard.writeText(csvText);
+                              setCompassCopiedToast(true);
+                              setTimeout(() => setCompassCopiedToast(false), 3000);
+                            }
+                          } catch(e) {
+                            console.warn('No se pudo copiar al portapapeles:', e);
+                          }
                         };
 
                         return (
@@ -13472,7 +13582,7 @@ export default function App() {
                               </div>
                               {compassSavedToast && (
                                 <span className="text-[10px] font-black bg-emerald-600 text-white px-3 py-1 rounded-full animate-bounce shadow-md">
-                                  ✓ ¡Guardado en Google Sheets con éxito!
+                                  ✓ ¡Geometría aplicada en local y fila copiada!
                                 </span>
                               )}
                               {compassCopiedToast && !compassSavedToast && (
@@ -13697,7 +13807,8 @@ export default function App() {
                                       strokeWidth="3.5" 
                                     />
                                     <polygon 
-                                      points={`${pWaveVector.x},${pWaveVector.y} ${pWaveVector.x - 5},${pWaveVector.y + 7} ${pWaveVector.x + 5},${pWaveVector.y + 7}`} 
+                                      points={`${pWaveVector.x},${pWaveVector.y - 4} ${pWaveVector.x - 5},${pWaveVector.y + 6} ${pWaveVector.x + 5},${pWaveVector.y + 6}`} 
+                                      transform={`rotate(${currentWaveDir} ${pWaveVector.x} ${pWaveVector.y})`}
                                       fill="#60a5fa" 
                                     />
                                     <text x={pWaveVector.x} y={pWaveVector.y + 12} fill="#93c5fd" fontSize="8" fontWeight="bold" textAnchor="middle">
@@ -13864,7 +13975,7 @@ export default function App() {
                                     className="w-full py-2.5 px-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-black text-xs shadow-md hover:from-blue-700 hover:to-indigo-700 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                                   >
                                     {isSavingToSheets ? <Loader2 size={15} className="animate-spin" /> : <Database size={15} />}
-                                    <span>{isSavingToSheets ? 'Guardando en Google Sheets...' : '☁️ Guardar y Aplicar en Google Sheets'}</span>
+                                    <span>{isSavingToSheets ? 'Aplicando geometría...' : '💾 Aplicar en Local y Copiar Fila Geometría'}</span>
                                   </button>
 
                                   <button
