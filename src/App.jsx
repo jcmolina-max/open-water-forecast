@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Waves, 
   MapPin, 
@@ -46,11 +46,11 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.8 - Auditoría Bloque 1: Blindaje Portada, Crashes y Motor Base)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.9 - Auditoría Bloque 2: Telemetría, Visor, Termoclina, Mareas, Reportes y 5d)
 const APP_BUILD_INFO = {
-  version: "v9.4.53-8",
-  hito: "HITO_53_8",
-  nombreHito: "Auditoría Bloque 1: Blindaje Portada, Crashes y Motor",
+  version: "v9.4.53-9",
+  hito: "HITO_53_9",
+  nombreHito: "Auditoría Bloque 2: Telemetría, Visor, Termoclina, Mareas, Reportes y 5d",
   rama: "MEJORAS",
   fechaBuild: "2026-12-19"
 };
@@ -541,11 +541,28 @@ const getNeopreneRecommendation = (waterTemp) => {
 /**
  * HITO 43: Gradiente Térmico Superficial y Detección de Termoclina en Orilla
  */
-const calculateThermocline = (waterTemp, airTemp, windKnots, cloudCover) => {
-  const wTemp = parseFloat(waterTemp) || 19;
-  const aTemp = parseFloat(airTemp) || 22;
-  const wind = parseFloat(windKnots) || 0;
-  const clouds = parseFloat(cloudCover) || 0;
+const calculateThermocline = (waterTemp, airTemp, windKnots, cloudCover, climateDown = false) => {
+  const parsedW = parseFloat(waterTemp);
+  const wTemp = Number.isFinite(parsedW) ? parsedW : 19;
+
+  const isMissingClimate = climateDown || airTemp === '-' || airTemp === undefined || airTemp === null || windKnots === '-' || windKnots === undefined || windKnots === null;
+  if (isMissingClimate) {
+    return {
+      type: 'unavailable',
+      title: 'Gradiente no disponible (sin clima)',
+      surfaceTemp: wTemp.toFixed(1),
+      depthTemp: wTemp.toFixed(1),
+      delta: '0.0',
+      description: 'Sin datos de viento ni radiación solar del satélite de clima; se muestra la temperatura de referencia del agua.'
+    };
+  }
+
+  const parsedA = parseFloat(airTemp);
+  const aTemp = Number.isFinite(parsedA) ? parsedA : wTemp;
+  const parsedWind = parseFloat(windKnots);
+  const wind = Number.isFinite(parsedWind) ? parsedWind : 0;
+  const parsedClouds = parseFloat(cloudCover);
+  const clouds = Number.isFinite(parsedClouds) ? parsedClouds : 0;
 
   if (wind >= 14) {
     return {
@@ -567,7 +584,7 @@ const calculateThermocline = (waterTemp, airTemp, windKnots, cloudCover) => {
       delta: delta.toFixed(1),
       description: `Sol y viento suave (${wind.toFixed(0)} kt). La lámina superficial (0-20cm) alcanza ${surfTemp.toFixed(1)}°C, con contraste de +${delta.toFixed(1)}°C respecto al agua más fresca (${wTemp.toFixed(1)}°C) en la patada profunda a 1,5m.`
     };
-  } else {
+  } else if (aTemp > wTemp) {
     return {
       type: 'normal',
       title: 'Gradiente Térmico Suave',
@@ -575,6 +592,15 @@ const calculateThermocline = (waterTemp, airTemp, windKnots, cloudCover) => {
       depthTemp: wTemp.toFixed(1),
       delta: '0.4',
       description: `Columna de agua estable con pequeña variación de +0.4°C en lámina de superficie.`
+    };
+  } else {
+    return {
+      type: 'mixed',
+      title: 'Columna Térmica Uniforme',
+      surfaceTemp: wTemp.toFixed(1),
+      depthTemp: wTemp.toFixed(1),
+      delta: '0.0',
+      description: `Aire fresco (${aTemp.toFixed(0)}°C) sin calentamiento superficial: temperatura homogénea al entrar y nadar.`
     };
   }
 };
@@ -1048,11 +1074,21 @@ function HourlySvgChart({ hourlyData }) {
   );
 };
 
-function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, customFacing, customSectors }) {
+function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, customFacing, customSectors, targetDate }) {
   const [showVisorInfo, setShowVisorInfo] = useState(false);
   if (!hourlyData || hourlyData.length === 0) return null;
 
-  const activeIdx = (selectedIdx !== null && selectedIdx >= 0 && selectedIdx < hourlyData.length) ? selectedIdx : 0;
+  const defaultIdx = (() => {
+    const todayIso = getIsoDateString(new Date());
+    if (!targetDate || targetDate === todayIso) {
+      const nowH = new Date().getHours();
+      const matchIdx = hourlyData.findIndex(h => parseInt(String(h.time || '').split(':')[0], 10) === nowH);
+      if (matchIdx >= 0) return matchIdx;
+    }
+    const middayIdx = hourlyData.findIndex(h => String(h.time || '').startsWith('11:') || String(h.time || '').startsWith('12:'));
+    return middayIdx >= 0 ? middayIdx : 0;
+  })();
+  const activeIdx = (selectedIdx !== null && selectedIdx >= 0 && selectedIdx < hourlyData.length) ? selectedIdx : defaultIdx;
   const currentHour = hourlyData[activeIdx] || hourlyData[0];
   const bObj = BEACHES[beachKey] || BEACHES.misericordia;
   const parsedCustomFacing = (customFacing !== undefined && customFacing !== null && customFacing !== '') ? Number(customFacing) : NaN;
@@ -1083,19 +1119,43 @@ function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, 
   let diagDesc = "Mar calmo en orilla";
   let diagBadgeClass = "bg-blue-900/80 text-blue-200 border-blue-400/40";
 
-  const isOffshore = wDir > ejeOeste || wDir < ejeEste;
-  const isLevante = sDir >= ejeEste && sDir <= 170;
-  const isPoniente = wDir >= 191 && wDir <= ejeOeste;
+  const isOffshore = ejeEste < ejeOeste
+    ? (wDir > ejeOeste || wDir < ejeEste)
+    : (wDir > ejeOeste && wDir < ejeEste);
+  const isLevante = sDir >= Math.min(ejeEste, 85) && sDir <= 170;
+  const isPonienteSwell = sDir >= 191 && sDir <= Math.max(ejeOeste, 275);
+  const isPoniente = wDir >= 191 && wDir <= Math.max(ejeOeste, 275);
   const isSur = wDir >= 171 && wDir <= 190;
 
-  // HITO 43: Cálculo de Efemérides Solares y Alertas de Luz para la Ficha Náutica
-  const sunTimes = calculateSunTimes(bObj.lat, bObj.lon, new Date());
-  const now = new Date();
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
-  const sunAlert = getSunAlertMessage(sunTimes, currentMinutes);
+  // HITO 43 / 53.9: Efemérides solares sincronizadas con el día y la hora seleccionada en el Visor
+  const sunTargetDate = (() => {
+    if (targetDate && /^\d{4}-\d{2}-\d{2}$/.test(String(targetDate))) {
+      const [yy, mm, dd] = String(targetDate).split('-').map(Number);
+      return new Date(yy, mm - 1, dd, 12, 0, 0);
+    }
+    return new Date();
+  })();
+  const sunTimes = calculateSunTimes(bObj.lat, bObj.lon, sunTargetDate);
+  const selectedHourNum = parseInt(String(currentHour.time || '').split(':')[0], 10);
+  const selectedMinutes = Number.isFinite(selectedHourNum) ? selectedHourNum * 60 : (new Date().getHours() * 60 + new Date().getMinutes());
+  const sunAlert = getSunAlertMessage(sunTimes, selectedMinutes);
 
-  // HITO 41 / HITO 52.2: Cálculo de Deriva Litoral Oblicua sincronizado para el Visor Náutico
-  const drift = calculateLongshoreDrift(sH, sDir, wSpd, wDir, currentHour.currVel, currentHour.currDir, facing, sP);
+  // HITO 41 / 53.9: Reutilizar currentHour.drift del motor (incluyendo Efecto Embudo Pedregalejo) si está presente
+  const computedDrift = calculateLongshoreDrift(sH, sDir, wSpd, wDir, currentHour.currVel, currentHour.currDir, facing, sP);
+  const drift = currentHour.drift
+    ? {
+        ...computedDrift,
+        ...currentHour.drift,
+        directionText: currentHour.drift.text || currentHour.drift.directionText || computedDrift.directionText,
+        arrowIcon: currentHour.drift.arrow || currentHour.drift.arrowIcon || computedDrift.arrowIcon,
+        velocityKts: currentHour.drift.velKts ?? currentHour.drift.velocityKts ?? computedDrift.velocityKts,
+        velocityKmh: currentHour.drift.velKmh ?? currentHour.drift.velocityKmh ?? computedDrift.velocityKmh,
+        nivel: currentHour.drift.nivel || computedDrift.nivel,
+        tacticaNado: currentHour.drift.tactica || currentHour.drift.tacticaNado || computedDrift.tacticaNado,
+        statusColor: currentHour.drift.color || currentHour.drift.statusColor || computedDrift.statusColor,
+        badgeClass: currentHour.drift.badgeClass || computedDrift.badgeClass
+      }
+    : computedDrift;
 
   if (drift.nivel === "Fuerte" || drift.nivel === "Moderada") {
     diagTitle = `🧭 Deriva ${drift.nivel}: ${drift.directionText}`;
@@ -1269,7 +1329,7 @@ function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, 
               {sDir}º
             </span>
             <span className="text-[8px] font-extrabold text-indigo-300 block mt-0.5">
-              {isLevante ? '🌊 Levante' : isPoniente ? '💨 Poniente' : '⚓ Mar'}
+              {isLevante ? '🌊 Levante' : isPonienteSwell ? '💨 Poniente' : '⚓ Mar'}
             </span>
           </div>
         </div>
@@ -1493,17 +1553,31 @@ function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, 
 function parseBoyaNum(val, min = -100, max = 500) {
   if (val === undefined || val === null || val === "") return null;
   
-  // Si Google Sheets mutó un número decimal en fecha ISO (ej: 20.7 -> 20 de julio)
-  if (typeof val === 'string' && (val.includes('T') && val.includes('Z'))) {
+  // Si Google Sheets mutó un número decimal en fecha ISO de medianoche Madrid (ej: 18.5 -> 18 de mayo 00:00 Europe/Madrid)
+  if (typeof val === 'string' && val.includes('T') && val.includes('Z')) {
     try {
       const d = new Date(val);
       if (!isNaN(d.getTime())) {
-        const day = d.getUTCDate() === 19 ? 20 : (d.getUTCDate() === 2 ? 3 : d.getUTCDate());
-        const month = d.getUTCMonth() + 1;
-        if (day > 0 && month > 0 && month <= 12) {
-          const reconstructed = parseFloat(`${day}.${month}`);
-          if (!isNaN(reconstructed) && reconstructed >= min && reconstructed <= max) {
-            return reconstructed;
+        const parts = new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Europe/Madrid',
+          day: 'numeric',
+          month: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false
+        }).formatToParts(d);
+        const getP = (t) => Number(parts.find(p => p.type === t)?.value);
+        const hh = getP('hour');
+        const mm = getP('minute');
+        // Solo reconstruir si es una celda fecha pura de medianoche en Madrid (00:00 / 24:00), nunca timestamps reales del día
+        if ((hh === 0 || hh === 24) && mm === 0) {
+          const day = getP('day');
+          const month = getP('month');
+          if (day > 0 && month > 0 && month <= 12) {
+            const reconstructed = parseFloat(`${day}.${month}`);
+            if (!isNaN(reconstructed) && reconstructed >= min && reconstructed <= max) {
+              return reconstructed;
+            }
           }
         }
       }
@@ -1512,7 +1586,7 @@ function parseBoyaNum(val, min = -100, max = 500) {
   }
 
   const str = String(val).trim();
-  if (str.includes('T') || str.includes('Z') || str.length > 15) return null;
+  if (str.includes('T') || str.includes('Z') || str.includes('/') || str.length > 15) return null;
   const num = parseFloat(str.replace(',', '.'));
   if (isNaN(num) || num < min || num > max) return null;
   return num;
@@ -1521,14 +1595,25 @@ function parseBoyaNum(val, min = -100, max = 500) {
 function parseBoyaDir(val) {
   if (val === undefined || val === null || val === "") return null;
   const str = String(val).trim().toUpperCase();
-  if (str === "N" || str === "NORTE") return 0;
-  if (str === "NE" || str === "NORESTE") return 45;
-  if (str === "E" || str === "ESTE" || str === "LEVANTE") return 90;
-  if (str === "SE" || str === "SURESTE") return 135;
-  if (str === "S" || str === "SUR") return 180;
-  if (str === "SO" || str === "SW" || str === "SUROESTE" || str === "PONIENTE") return 225;
-  if (str === "O" || str === "W" || str === "OESTE") return 270;
-  if (str === "NO" || str === "NW" || str === "NOROESTE" || str === "TERRAL") return 315;
+  const compass16 = {
+    N: 0, NORTE: 0,
+    NNE: 22.5,
+    NE: 45, NORESTE: 45, NORDESTE: 45,
+    ENE: 67.5,
+    E: 90, ESTE: 90, LEVANTE: 90,
+    ESE: 112.5,
+    SE: 135, SURESTE: 135, SUDESTE: 135,
+    SSE: 157.5,
+    S: 180, SUR: 180,
+    SSO: 202.5, SSW: 202.5,
+    SO: 225, SW: 225, SUROESTE: 225, SUDOESTE: 225,
+    OSO: 247.5, WSW: 247.5,
+    O: 270, W: 270, OESTE: 270, PONIENTE: 270,
+    ONO: 292.5, WNW: 292.5,
+    NO: 315, NW: 315, NOROESTE: 315, TERRAL: 315,
+    NNO: 337.5, NNW: 337.5
+  };
+  if (compass16[str] !== undefined) return compass16[str];
   return parseBoyaNum(val, 0, 360);
 }
 
@@ -1663,9 +1748,20 @@ function cleanHourString(raw) {
   if (str.includes('1899') || str.includes('GMT') || /\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:?\d{2})$/i.test(str)) {
     const d = new Date(raw);
     if (!isNaN(d.getTime())) {
-      const hh = String(d.getHours()).padStart(2, '0');
-      const mm = String(d.getMinutes()).padStart(2, '0');
-      return `${hh}:${mm}`;
+      // Celdas solo-hora 1899 de Sheets: si segundos UTC === 0 no traen desplazamiento LMT (-14m44s), leer directo en UTC
+      if (str.includes('1899') && d.getUTCSeconds() === 0) {
+        return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+      }
+      try {
+        return new Intl.DateTimeFormat('es-ES', {
+          timeZone: 'Europe/Madrid',
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false
+        }).format(d);
+      } catch (e) {
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      }
     }
   }
   if (/^\d{4}-\d{2}-\d{2}[ T](\d{1,2}:\d{2})/.test(str)) {
@@ -1692,7 +1788,10 @@ function formatSwimFriendly(dateVal, swimHourRaw) {
       rawDateStr = getIsoDateString(dParsed);
     }
   } else if (/^\d{4}-\d{2}-\d{2}/.test(rawHourStr)) {
-    rawDateStr = rawHourStr.split(' ')[0].split('T')[0];
+    const yr = parseInt(rawHourStr.substring(0, 4), 10);
+    if (yr > 1970) {
+      rawDateStr = rawHourStr.split(' ')[0].split('T')[0];
+    }
   } else if (/^\d{1,2}\/\d{1,2}\/\d{4}/.test(rawHourStr)) {
     const euMatch = rawHourStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
     if (euMatch) {
@@ -1767,6 +1866,7 @@ function formatBoyaPeriod(raw) {
 }
 
 function getRecordType(item) {
+  if (!item) return 'swimmer_report';
   const orig = String(item.origenDato || "").trim();
   const notes = String(item.notas || item.notasCalibracion || "").trim();
   const sens = String(item.sensaciones || "").trim();
@@ -1780,7 +1880,14 @@ function getRecordType(item) {
     return 'admin_alert';
   }
   
-  if (orig.startsWith('Boya:') || orig.includes('Sincronización') || orig.includes('Open-Meteo') || notes.includes('Vercel Cron')) {
+  if (
+    orig.startsWith('Boya:') ||
+    orig.includes('Telemetría') ||
+    orig.includes('Sincronización') ||
+    orig.includes('Open-Meteo') ||
+    notes.includes('Vercel Cron') ||
+    (orig === 'Web Admin' && !hasOlas)
+  ) {
     return 'buoy_sync';
   }
   
@@ -1801,41 +1908,41 @@ function getRecordType(item) {
 
 function swimmerScaleToMeters(v) {
   if (v === null || v === undefined || v === "" || v === 0 || v === "0") return null;
-  const val = parseFloat(v.toString().replace(",", "."));
+  const rawStr = String(v).trim();
+  const hasDecimalSep = rawStr.includes('.') || rawStr.includes(',');
+  const val = parseFloat(rawStr.replace(",", "."));
   if (isNaN(val)) return null;
+  // Si viene explícitamente como decimal en metros (ej. "1.0", "0.35", "2,0"), tratar directo en metros
+  if (hasDecimalSep && val > 0 && val <= 3.5) return val;
   if (val === 1) return 0.05;
   if (val === 2) return 0.20;
   if (val === 3) return 0.45;
   if (val === 4) return 0.80;
   if (val === 5) return 1.20;
-  // Si ya viene como un valor decimal directo en metros (ej. 0.35 del admin)
   if (val > 0 && val <= 3.5) return val;
   return null;
 };
 
 /**
- * HITO 47: Consulta reactiva del pronóstico de la app para una playa, fecha y hora específicas
+ * HITO 47 / 53.9: Consulta reactiva del pronóstico de la app para una playa, fecha y hora específicas
  */
 function getForecastForSlot(beachKey, dateStr, hourStr, beachData, comparisonForecast, selectedBeach, cloudConfigSectores = null) {
   if (!hourStr) return null;
   const cleanH = cleanHourString(hourStr);
   const hourPrefix = cleanH.split(':')[0].padStart(2, '0');
+  const todayStr = getIsoDateString();
+  const yesterdayStr = getYesterdayIsoString();
   
   let targetDay = null;
   if (beachData && Array.isArray(beachData) && beachData.length > 0) {
-    targetDay = beachData.find(d => d.isoDate === dateStr);
-    if (!targetDay) {
-      const todayStr = getIsoDateString();
-      const yesterdayStr = getYesterdayIsoString();
-      if (dateStr === yesterdayStr) {
-        targetDay = beachData[0];
-      } else if (dateStr === todayStr) {
-        targetDay = beachData[1];
-      } else if (beachData[2] && dateStr === getIsoDateString(new Date(Date.now() + 86400000))) {
-        targetDay = beachData[2];
-      } else {
-        targetDay = beachData[1] || beachData[0];
+    if (dateStr) {
+      targetDay = beachData.find(d => d && d.isoDate === dateStr) || null;
+      if (!targetDay) {
+        if (dateStr === yesterdayStr) targetDay = beachData[0] || null;
+        else if (dateStr === todayStr) targetDay = beachData[1] || null;
       }
+    } else {
+      targetDay = beachData[1] || beachData[0] || null;
     }
   }
 
@@ -1845,30 +1952,35 @@ function getForecastForSlot(beachKey, dateStr, hourStr, beachData, comparisonFor
   }
 
   if (hourItem) {
-    const rawSat = parseFloat(hourItem.rawSwellH || hourItem.swellH || 0.25) || 0.25;
-    let ourWave = parseFloat(hourItem.swellH || 0.20) || 0.20;
-        if (beachKey && selectedBeach && beachKey !== selectedBeach) {
+    const parsedRawSat = parseFloat(hourItem.rawSwellH ?? hourItem.swellH);
+    const rawSat = Number.isFinite(parsedRawSat) ? parsedRawSat : 0.25;
+    const parsedOurWave = parseFloat(hourItem.swellH);
+    let ourWave = Number.isFinite(parsedOurWave) ? parsedOurWave : 0.20;
+    if (beachKey && selectedBeach && beachKey !== selectedBeach) {
       const activeSecs = cloudConfigSectores && cloudConfigSectores[beachKey]?.sectors;
-      const wDirDeg = Number(hourItem.windDir ?? hourItem.swellDir ?? 110);
-      const isFuerte = Number(hourItem.windS || 6.5) >= 12.0;
+      const rawWDir = (hourItem.windDir !== '-' && hourItem.windDir !== null && hourItem.windDir !== undefined) ? hourItem.windDir : hourItem.swellDir;
+      const parsedDir = Number(rawWDir);
+      const wDirDeg = Number.isFinite(parsedDir) ? (Math.round(((parsedDir % 360) + 360) % 360) || 360) : 110;
+      const parsedWindSpd = (hourItem.windS !== '-' && hourItem.windS !== null && hourItem.windS !== undefined) ? Number(hourItem.windS) : 6.5;
+      const isFuerte = (Number.isFinite(parsedWindSpd) ? parsedWindSpd : 6.5) >= 12.0;
       const matchedSec = Array.isArray(activeSecs)
-        ? (activeSecs.find(s => !isNaN(wDirDeg) && s.min !== null && s.max !== null && wDirDeg >= s.min && wDirDeg <= s.max) || activeSecs.find(s => s.id === 'levante'))
+        ? (activeSecs.find(s => s.min !== null && s.max !== null && wDirDeg >= s.min && wDirDeg <= s.max) || activeSecs.find(s => s.id === 'levante'))
         : null;
       const rawSecFactor = matchedSec ? (isFuerte ? matchedSec.factor_fuerte : matchedSec.factor_suave) : null;
       const parsedSecFactor = (rawSecFactor !== null && rawSecFactor !== undefined && rawSecFactor !== '') ? Number(String(rawSecFactor).replace(',', '.').trim()) : NaN;
-      const factorRatio = !isNaN(parsedSecFactor) ? parsedSecFactor : ((beachKey === 'malagueta' || beachKey === 'pedregalejo') ? 0.70 : 0.70);
+      const factorRatio = !isNaN(parsedSecFactor) ? parsedSecFactor : ((beachKey === 'malagueta' || beachKey === 'pedregalejo') ? 0.55 : 0.75);
       ourWave = parseFloat((rawSat * factorRatio).toFixed(2));
     }
 
-    // Determinar sentido y nivel de deriva previsto
+    // Determinar sentido y nivel de deriva previsto (alineado con DRIFT_MIN_KTS = 0.12)
     let predictedDriftType = 'none';
     let driftObj = hourItem.drift || null;
     if (driftObj) {
       const dTxt = String(driftObj.short || driftObj.directionText || '').toLowerCase();
       const netKts = typeof driftObj.netLateralKts === 'number' ? driftObj.netLateralKts : 0;
-      if (dTxt.includes('poniente') || netKts < -0.08) {
+      if (dTxt.includes('poniente') || netKts < -0.12) {
         predictedDriftType = 'poniente';
-      } else if (dTxt.includes('levante') || netKts > 0.08) {
+      } else if (dTxt.includes('levante') || netKts > 0.12) {
         predictedDriftType = 'levante';
       }
     } else {
@@ -1898,12 +2010,17 @@ function getForecastForSlot(beachKey, dateStr, hourStr, beachData, comparisonFor
     else if (absKts >= 0.25) predictedCorrienteNum = 2;
     else predictedCorrienteNum = 1;
 
+    const parsedWindVal = (hourItem.windS !== '-' && hourItem.windS !== undefined && hourItem.windS !== null) ? parseFloat(hourItem.windS) : NaN;
+    const parsedWindDirVal = (hourItem.windDir !== '-' && hourItem.windDir !== undefined && hourItem.windDir !== null) ? Number(hourItem.windDir) : NaN;
+    const parsedSwellDirVal = (hourItem.swellDir !== '-' && hourItem.swellDir !== undefined && hourItem.swellDir !== null) ? Number(hourItem.swellDir) : NaN;
+    const parsedScoreVal = (hourItem.hourScore !== undefined && hourItem.hourScore !== null) ? Number(hourItem.hourScore) : NaN;
+
     return {
       swellH: ourWave,
       rawSwellH: rawSat,
-      windS: parseFloat(hourItem.windS || 6.5) || 6.5,
-      windDir: hourItem.windDir || 110,
-      hourScore: hourItem.hourScore || 7.5,
+      windS: Number.isFinite(parsedWindVal) ? parsedWindVal : 6.5,
+      windDir: Number.isFinite(parsedWindDirVal) ? parsedWindDirVal : 110,
+      hourScore: Number.isFinite(parsedScoreVal) ? parsedScoreVal : 75,
       waveEnergy: hourItem.waveEnergy || 'Baja',
       ripRisk: ripRiskText,
       ripColor: hourItem.ripColor || 'text-slate-600',
@@ -1912,7 +2029,7 @@ function getForecastForSlot(beachKey, dateStr, hourStr, beachData, comparisonFor
       driftType: predictedDriftType,
       predictedCorrienteNum: predictedCorrienteNum,
       period: hourItem.period || '4.5',
-      swellDir: hourItem.swellDir || 110,
+      swellDir: Number.isFinite(parsedSwellDirVal) ? parsedSwellDirVal : 110,
       presionMSL: hourItem.presionMSL || '',
       humidity: hourItem.humidity || '',
       dewPoint: hourItem.dewPoint || '',
@@ -1922,16 +2039,18 @@ function getForecastForSlot(beachKey, dateStr, hourStr, beachData, comparisonFor
     };
   }
 
-  if (comparisonForecast && Array.isArray(comparisonForecast)) {
+  // Fallback comparisonForecast solo válido si es HOY y la misma playa activa
+  if ((!dateStr || dateStr === todayStr) && (!beachKey || !selectedBeach || beachKey === selectedBeach) && comparisonForecast && Array.isArray(comparisonForecast)) {
     const matchedHour = comparisonForecast.find(h => (h.time || '').startsWith(hourPrefix));
     if (matchedHour) {
-      const wVal = parseFloat(matchedHour.waveEcmwf || matchedHour.waveGfs || 0.25) || 0.25;
+      const parsedCompW = parseFloat(matchedHour.waveEcmwf ?? matchedHour.waveGfs);
+      const wVal = Number.isFinite(parsedCompW) ? parsedCompW : 0.25;
       return {
         swellH: wVal,
         rawSwellH: wVal,
         windS: 6.5,
         windDir: 110,
-        hourScore: 7.0,
+        hourScore: 70,
         waveEnergy: 'Baja',
         ripRisk: 'Baja',
         ripColor: 'text-blue-600',
@@ -2003,6 +2122,7 @@ function PushNotificationModal({
   });
   const [statusMessage, setStatusMessage] = useState(null);
   const [isSupported, setIsSupported] = useState(true);
+  const testTimerRef = useRef(null);
 
   useEffect(() => {
     try { localStorage.setItem('openwater_push_profile', profile); } catch (e) {}
@@ -2013,7 +2133,15 @@ function PushNotificationModal({
   }, [selectedBeach]);
 
   useEffect(() => {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    if (!isOpen) {
+      if (testTimerRef.current) {
+        clearTimeout(testTimerRef.current);
+        testTimerRef.current = null;
+      }
+      return;
+    }
+    setStatusMessage(null);
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
       setIsSupported(false);
       return;
     }
@@ -2021,6 +2149,15 @@ function PushNotificationModal({
     setPermission(Notification.permission);
     checkExistingSubscription();
   }, [isOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (testTimerRef.current) {
+        clearTimeout(testTimerRef.current);
+        testTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const checkExistingSubscription = async () => {
     try {
@@ -2057,12 +2194,12 @@ function PushNotificationModal({
       const reg = await navigator.serviceWorker.ready;
       let sub = await reg.pushManager.getSubscription();
 
-      // Cancelar suscripciÃ³n previa si existÃ­a para forzar renovaciÃ³n limpia emparejada con la clave VAPID actual
+      // Cancelar suscripción previa si existía para forzar renovación limpia emparejada con la clave VAPID actual
       if (sub) {
         try {
           await sub.unsubscribe();
         } catch (unsubErr) {
-          console.warn("Aviso al cancelar suscripciÃ³n push previa:", unsubErr);
+          console.warn("Aviso al cancelar suscripción push previa:", unsubErr);
         }
       }
 
@@ -2084,11 +2221,21 @@ function PushNotificationModal({
         timestamp: new Date().toISOString()
       };
 
-      await fetch(webhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
-      });
+      try {
+        const resp = await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        if (!resp.ok) {
+          throw new Error(`El servidor respondió HTTP ${resp.status}`);
+        }
+      } catch (serverErr) {
+        // Revertir suscripción local si el servidor no pudo guardarla para evitar falsos "Activo"
+        try { await sub.unsubscribe(); } catch (e) {}
+        setIsSubscribed(false);
+        throw serverErr;
+      }
 
       setIsSubscribed(true);
       setStatusMessage({ 
@@ -2138,6 +2285,10 @@ function PushNotificationModal({
   };
 
   const handleSendTestNotification = async (delaySeconds = 0) => {
+    if (testTimerRef.current) {
+      clearTimeout(testTimerRef.current);
+      testTimerRef.current = null;
+    }
     setTestLoading(true);
     if (delaySeconds > 0) {
       setStatusMessage({ 
@@ -2146,12 +2297,13 @@ function PushNotificationModal({
       });
     }
 
-    setTimeout(async () => {
+    testTimerRef.current = setTimeout(async () => {
+      testTimerRef.current = null;
       try {
         const reg = await navigator.serviceWorker.ready;
-        if (reg.showNotification) {
+        if (reg && typeof reg.showNotification === 'function') {
           const testUrl = `/?alerta=5d&perfil=${encodeURIComponent(profile)}&playa=${encodeURIComponent(selectedBeach)}`;
-          reg.showNotification('🌊 OpenWater Tracker Málaga', {
+          await reg.showNotification('🌊 OpenWater Tracker Málaga', {
             body: profile === 'nadador'
               ? '✨ ¡Mañana Mar Balsa en La Misericordia! 08:00-11:00 con ola 0.16m y viento 5kt (+2 días en 5d). Toca para ver 5 días.'
               : '🏄 ¡Mañana Swell Poniente/SO en Rincón de la Victoria! 0.78m · 6.2s (09:00-13:00). Toca para ver 5 días.',
@@ -2167,9 +2319,11 @@ function PushNotificationModal({
             type: 'success', 
             text: delaySeconds > 0 ? '¡Alerta enviada mientras el móvil estaba en reposo!' : '¡Notificación de prueba enviada a tu pantalla!' 
           });
+        } else {
+          setStatusMessage({ type: 'error', text: 'Este navegador no soporta showNotification en el Service Worker.' });
         }
       } catch (e) {
-        setStatusMessage({ type: 'error', text: 'Error en prueba: ' + e.message });
+        setStatusMessage({ type: 'error', text: 'Error en prueba: ' + (e?.message || 'permiso denegado') });
       } finally {
         setTestLoading(false);
       }
@@ -2414,8 +2568,8 @@ function PushNotificationModal({
                   <button
                     type="button"
                     onClick={handleSendRealCloudPushTest}
-                    disabled={testLoading}
-                    className="w-full py-2.5 px-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-2xl font-bold text-xs flex items-center justify-center space-x-1.5 transition-all shadow-sm"
+                    disabled={loading || testLoading}
+                    className="w-full py-2.5 px-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-2xl font-bold text-xs flex items-center justify-center space-x-1.5 transition-all shadow-sm disabled:opacity-50"
                     title="Envía una notificación real a través de Vercel y Google FCM para comprobar que este dispositivo está 100% conectado"
                   >
                     {testLoading ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
@@ -2424,8 +2578,8 @@ function PushNotificationModal({
                   <button
                     type="button"
                     onClick={() => handleSendTestNotification(5)}
-                    disabled={testLoading}
-                    className="w-full py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl font-semibold text-xs flex items-center justify-center space-x-1.5 transition-colors border border-slate-200"
+                    disabled={loading || testLoading}
+                    className="w-full py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-2xl font-semibold text-xs flex items-center justify-center space-x-1.5 transition-colors border border-slate-200 disabled:opacity-50"
                     title="Pulsa aquí y bloquea tu móvil inmediatamente para probar en reposo"
                   >
                     <span>⏱️ Probar Local en 5s (Bloquea móvil para comprobar pantalla)</span>
@@ -2550,15 +2704,17 @@ function Opportunities5dModal({
             wave: Number(h.swellH || 0),
             tp: Number(h.period || 0),
             dirOla: h.swellDir !== null && h.swellDir !== undefined ? Number(h.swellDir) : 0,
-            windKn: h.windS === '-' ? 6 : Number(h.windS || 0)
+            windKn: (h.windS === '-' || h.windS === null || h.windS === undefined) ? null : Number(h.windS)
           };
         }).filter(h => h.hour >= 7 && h.hour <= 19);
 
         if (hrs.length === 0) return;
 
         if (activeProfile === 'nadador') {
+          const validWindHrs = hrs.filter(h => h.windKn !== null && Number.isFinite(h.windKn));
+          if (validWindHrs.length === 0) return; // No inventar calma si el satélite de viento está caído
           let curRun = [], bestRun = [];
-          hrs.forEach(h => {
+          validWindHrs.forEach(h => {
             if (h.wave <= 0.25 && h.windKn <= 8.5) {
               if (curRun.length === 0 || h.hour === curRun[curRun.length - 1].hour + 1) curRun.push(h);
               else { if (curRun.length > bestRun.length) bestRun = [...curRun]; curRun = [h]; }
@@ -2567,12 +2723,12 @@ function Opportunities5dModal({
             }
           });
           if (curRun.length > bestRun.length) bestRun = [...curRun];
-          const avgWAll = hrs.reduce((s, x) => s + x.wave, 0) / hrs.length;
-          const minWAll = Math.min(...hrs.map(x => x.wave));
-          const avgWnAll = hrs.reduce((s, x) => s + x.windKn, 0) / hrs.length;
+          const avgWAll = validWindHrs.reduce((s, x) => s + x.wave, 0) / validWindHrs.length;
+          const minWAll = Math.min(...validWindHrs.map(x => x.wave));
+          const avgWnAll = validWindHrs.reduce((s, x) => s + x.windKn, 0) / validWindHrs.length;
           if (bestRun.length >= 2 || (minWAll <= 0.20 && avgWAll <= 0.25 && avgWnAll <= 9.0)) {
-            const run = bestRun.length >= 2 ? bestRun : hrs.filter(x => x.hour >= 8 && x.hour <= 13);
-            const useRun = run.length > 0 ? run : hrs;
+            const run = bestRun.length >= 2 ? bestRun : validWindHrs.filter(x => x.hour >= 8 && x.hour <= 13);
+            const useRun = run.length > 0 ? run : validWindHrs;
             const avgW = useRun.reduce((s, x) => s + x.wave, 0) / useRun.length;
             const avgWn = useRun.reduce((s, x) => s + x.windKn, 0) / useRun.length;
             const startH = useRun[0].hour;
@@ -2582,7 +2738,7 @@ function Opportunities5dModal({
             localOpps.push({
               offset: day.offset,
               dateStr: day.isoDate,
-              diaNombre: (day.dayLabel || '').split(',')[0] || `Día +${day.offset}`,
+              diaNombre: (day.dayLabel || '').split('(')[0].split(',')[0].trim() || `Día +${day.offset}`,
               dayLabel: day.dayLabel || `Día +${day.offset}`,
               playa: selectedBeach,
               playaName: bName,
@@ -2613,7 +2769,8 @@ function Opportunities5dModal({
           if (bestRun.length > 0) {
             const maxW = Math.max(...bestRun.map(x => x.wave));
             const maxTp = Math.max(...bestRun.map(x => x.tp));
-            const avgWn = bestRun.reduce((s, x) => s + x.windKn, 0) / bestRun.length;
+            const validSurfWind = bestRun.filter(x => x.windKn !== null && Number.isFinite(x.windKn));
+            const avgWn = validSurfWind.length > 0 ? (validSurfWind.reduce((s, x) => s + x.windKn, 0) / validSurfWind.length) : 0;
             const levC = bestRun.filter(x => x.swellTipo === 'Levante').length;
             const swellTipo = levC >= (bestRun.length - levC) ? 'Levante' : 'Poniente/SO';
             const startH = bestRun[0].hour;
@@ -2622,7 +2779,7 @@ function Opportunities5dModal({
             localOpps.push({
               offset: day.offset,
               dateStr: day.isoDate,
-              diaNombre: (day.dayLabel || '').split(',')[0] || `Día +${day.offset}`,
+              diaNombre: (day.dayLabel || '').split('(')[0].split(',')[0].trim() || `Día +${day.offset}`,
               dayLabel: day.dayLabel || `Día +${day.offset}`,
               playa: selectedBeach,
               playaName: bName,
@@ -2656,7 +2813,7 @@ function Opportunities5dModal({
       mejorDia: bestLocal,
       oportunidades: localOpps
     };
-  }, [activeProfile, activeBeach, cloudOportunidades5d, beachData, selectedBeach]);
+  }, [isOpen, activeProfile, activeBeach, cloudOportunidades5d, beachData, selectedBeach]);
 
   if (!isOpen) return null;
 
@@ -2764,11 +2921,11 @@ function Opportunities5dModal({
 
         {/* Cuerpo scrollable */}
         <div className="p-5 space-y-4 overflow-y-auto flex-1">
-          {source === 'local' && activeBeach === 'todas' && (
+          {source === 'local' && activeBeach !== selectedBeach && (
             <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200/80 text-[11px] text-amber-900 flex items-start gap-2">
               <Info size={15} className="shrink-0 mt-0.5 text-amber-600" />
               <span>
-                Mostrando vista previa local de <strong>{BEACHES[selectedBeach]?.name || selectedBeach}</strong>. El ranking automático comparando las <strong>7 playas de la Bahía</strong> aparecerá aquí tras la próxima sincronización nocturna de las 20:00h.
+                Mostrando vista previa local de <strong>{BEACHES[selectedBeach]?.name || selectedBeach}</strong> (sin foto nocturna aún para <strong>{activeBeach === 'todas' ? 'toda la bahía' : (BEACHES[activeBeach]?.name || activeBeach)}</strong>). El ranking automático de las <strong>7 playas</strong> aparecerá tras la próxima sincronización.
               </span>
             </div>
           )}
@@ -2787,7 +2944,7 @@ function Opportunities5dModal({
 
               <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2.5">
                 <h3 className="text-base font-black text-slate-900 capitalize">
-                  {mejorDia.diaNombre} {formatShortDate(mejorDia.dateStr)} · {mejorDia.playaName}
+                  {getDynamicDayHeading(mejorDia)} {formatShortDate(mejorDia.dateStr)} · {mejorDia.playaName}
                 </h3>
                 <span className="text-xs font-extrabold text-slate-700 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
                   🕒 {mejorDia.franja}
@@ -2797,17 +2954,19 @@ function Opportunities5dModal({
               <div className="grid grid-cols-3 gap-2 text-center mb-3">
                 <div className="bg-white/90 p-2 rounded-xl border border-slate-200/70">
                   <span className="text-[9.5px] font-bold text-slate-400 uppercase block">Ola orilla</span>
-                  <strong className="text-xs font-black text-slate-800">{Number(mejorDia.maxWave || mejorDia.wave).toFixed(2)} m</strong>
+                  <strong className="text-xs font-black text-slate-800">
+                    {Number.isFinite(Number(mejorDia.maxWave ?? mejorDia.wave)) ? `${Number(mejorDia.maxWave ?? mejorDia.wave).toFixed(2)} m` : '—'}
+                  </strong>
                 </div>
                 <div className="bg-white/90 p-2 rounded-xl border border-slate-200/70">
                   <span className="text-[9.5px] font-bold text-slate-400 uppercase block">{isSurf ? 'Periodo / Swell' : 'Viento medio'}</span>
                   <strong className="text-xs font-black text-slate-800">
-                    {isSurf ? `${mejorDia.maxTp}s · ${mejorDia.swellTipo || 'Swell'}` : `${mejorDia.avgWind} kt`}
+                    {isSurf ? `${mejorDia.maxTp ?? '—'}s · ${mejorDia.swellTipo || 'Swell'}` : `${mejorDia.avgWind ?? '—'} kt`}
                   </strong>
                 </div>
                 <div className="bg-white/90 p-2 rounded-xl border border-slate-200/70">
                   <span className="text-[9.5px] font-bold text-slate-400 uppercase block">Agua aprox.</span>
-                  <strong className="text-xs font-black text-slate-800">{mejorDia.waterTemp}°C</strong>
+                  <strong className="text-xs font-black text-slate-800">{mejorDia.waterTemp ?? '—'}°C</strong>
                 </div>
               </div>
 
@@ -2818,7 +2977,7 @@ function Opportunities5dModal({
                   isSurf ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-emerald-600 hover:bg-emerald-700'
                 }`}
               >
-                <span>Ir a {mejorDia.playaName} ({mejorDia.diaNombre})</span>
+                <span>Ir a {mejorDia.playaName} ({getDynamicDayHeading(mejorDia)})</span>
                 <ArrowUpRight size={15} />
               </button>
             </div>
@@ -2937,6 +3096,8 @@ export default function App() {
   });
   // Por defecto seleccionamos "Hoy" (Índice 1, ya que Ayer es 0)
   const [selectedDay, setSelectedDay] = useState(1); 
+  const pendingJumpDayRef = useRef(null);
+  const prevBeachRef = useRef(selectedBeach);
   const [beachData, setBeachData] = useState(null); 
   const [rawMarineData, setRawMarineData] = useState(null);
   const [rawWeatherData, setRawWeatherData] = useState(null);
@@ -2948,6 +3109,8 @@ export default function App() {
     setSelectedBeach(beachKey);
     setVisibleReportsCount(3);
     setSelectedSpotHourIdx(null);
+    setExpandedHourIdx(null);
+    setActiveInfoTip(null);
     try {
       localStorage.setItem('openwater_active_beach', beachKey);
     } catch(e) {}
@@ -3139,7 +3302,8 @@ export default function App() {
     });
 
     if (adminLog) {
-      const h = parseBoyaNum(adminLog.boyaAltura, 0.01, 15) !== null ? parseBoyaNum(adminLog.boyaAltura, 0.01, 15).toFixed(2) : (adminLog.realOlas ? Number(String(adminLog.realOlas).replace(',', '.')).toFixed(2) : null);
+      const parsedBoyaH = parseBoyaNum(adminLog.boyaAltura, 0.01, 15);
+      const h = parsedBoyaH !== null ? parsedBoyaH.toFixed(2) : null;
       const t = parseBoyaNum(adminLog.boyaPeriodo, 1, 30) !== null ? parseBoyaNum(adminLog.boyaPeriodo, 1, 30).toFixed(1) : null;
       const d = parseBoyaDir(adminLog.boyaDireccion);
       const temp = parseBoyaNum(adminLog.boyaTemp, 5, 35) !== null ? parseBoyaNum(adminLog.boyaTemp, 5, 35).toFixed(1) : null;
@@ -3448,7 +3612,7 @@ export default function App() {
 
     const isEpochFresh = (epochSec) => {
       const n = Number(epochSec);
-      if (!Number.isFinite(n) || n <= 0) return true;
+      if (!Number.isFinite(n) || n <= 0) return false;
       return (nowMs - n * 1000) <= MAX_FRESHNESS_MS;
     };
 
@@ -3457,7 +3621,22 @@ export default function App() {
       if (rec.estado === 'SIN_DATOS_RECIENTES') return false;
       const rawIso = rec.iso || rec.fechaHora || '';
       if (rawIso) {
-        const normalized = String(rawIso).trim().replace(' ', 'T');
+        const sIso = String(rawIso).trim();
+        const euMatch = sIso.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T]+(\d{1,2}):(\d{2}))?/);
+        if (euMatch) {
+          const dtEu = new Date(
+            parseInt(euMatch[3], 10),
+            parseInt(euMatch[2], 10) - 1,
+            parseInt(euMatch[1], 10),
+            parseInt(euMatch[4] || '0', 10),
+            parseInt(euMatch[5] || '0', 10),
+            0
+          );
+          if (!isNaN(dtEu.getTime())) {
+            return (nowMs - dtEu.getTime()) <= MAX_FRESHNESS_MS;
+          }
+        }
+        const normalized = sIso.replace(' ', 'T');
         const dt = new Date(normalized);
         if (!isNaN(dt.getTime())) {
           return (nowMs - dt.getTime()) <= MAX_FRESHNESS_MS;
@@ -3477,13 +3656,15 @@ export default function App() {
           return (nowMs - dt.getTime()) <= MAX_FRESHNESS_MS;
         }
       }
-      return true;
+      return false;
     };
 
     const rawLiveBoya = livePuertosData?.boya || null;
     const rawLiveMeteo = livePuertosData?.meteo || null;
-    const liveBoya = (rawLiveBoya && isEpochFresh(rawLiveBoya.timestampUtc)) ? rawLiveBoya : null;
-    const liveMeteo = (rawLiveMeteo && isEpochFresh(rawLiveMeteo.timestampUtc)) ? rawLiveMeteo : null;
+    const hasLiveBoyaVals = Boolean(rawLiveBoya && (parseNumSafe(rawLiveBoya.altura) !== null || parseNumSafe(rawLiveBoya.tempAgua) !== null || parseNumSafe(rawLiveBoya.periodoPico) !== null || parseNumSafe(rawLiveBoya.periodoMedio) !== null));
+    const hasLiveMeteoVals = Boolean(rawLiveMeteo && (parseNumSafe(rawLiveMeteo.vientoNudos) !== null || parseNumSafe(rawLiveMeteo.vientoMs) !== null || parseNumSafe(rawLiveMeteo.tempAire) !== null));
+    const liveBoya = (hasLiveBoyaVals && isEpochFresh(rawLiveBoya.timestampUtc)) ? rawLiveBoya : null;
+    const liveMeteo = (hasLiveMeteoVals && isEpochFresh(rawLiveMeteo.timestampUtc)) ? rawLiveMeteo : null;
     const freshPortus = (portusRealData && isRecordFresh(portusRealData)) ? portusRealData : null;
 
     // Búsqueda inversa independiente sensor a sensor en historial horario (máximo últimas 3 filas y <= 135 min)
@@ -4438,17 +4619,21 @@ export default function App() {
 
   function openSwimmerReportPrefilled(beachKey, dateIso, timeStr) {
     setSwimmerPlaya(beachKey || selectedBeach);
-    if (dateIso) setSwimmerFechaNado(dateIso);
-    else setSwimmerFechaNado(getIsoDateString());
+    setSwimmerFechaNado(dateIso || getIsoDateString());
     if (timeStr) {
       setSwimmerHoraNado(timeStr);
     } else {
-      const currentHour = new Date().getHours();
-      setSwimmerHoraNado(`${currentHour.toString().padStart(2, '0')}:00`);
+      const clampedHour = Math.max(6, Math.min(21, new Date().getHours()));
+      setSwimmerHoraNado(`${clampedHour.toString().padStart(2, '0')}:00`);
     }
     setSwimmerRealOlas(null);
     setSwimmerRealResaca(1);
     setSwimmerRealCorriente(1);
+    setSwimmerMedusas('Ninguna');
+    setSwimmerAgua('Limpia');
+    setSwimmerIsOnlyMessage(false);
+    setSwimmerSentidoDeriva('none');
+    setSwimmerBiasChip(null);
     setSwimmerSensaciones('');
     setSwimmerReportStatus(null);
     setIsSwimmerModalOpen(true);
@@ -4506,13 +4691,20 @@ export default function App() {
   }, [isModalOpen]);
 
   useEffect(() => {
+    let cancelled = false;
+    const effectController = new AbortController();
+    const beachChanged = prevBeachRef.current !== selectedBeach;
+    prevBeachRef.current = selectedBeach;
+
     const fetchRealData = async () => {
       setIsLoading(true);
       setErrorDetails(null);
       setIsClimateDown(false);
       setHasRequestedAi(false);
       setExpertAdvice("");
-      setSelectedDay(1); 
+      if (beachChanged && !pendingJumpDayRef.current) {
+        setSelectedDay(1);
+      }
       setCurrentNowData(null);
       
       const beach = BEACHES[selectedBeach];
@@ -4529,10 +4721,17 @@ export default function App() {
 
       const fetchWithTimeout = async (url, ms = 10000) => {
         const controller = new AbortController();
+        const onParentAbort = () => controller.abort();
+        if (effectController.signal.aborted) {
+          controller.abort();
+        } else {
+          effectController.signal.addEventListener('abort', onParentAbort, { once: true });
+        }
         const timeoutId = setTimeout(() => controller.abort(), ms);
         try {
           const response = await fetch(url, { signal: controller.signal });
           clearTimeout(timeoutId);
+          effectController.signal.removeEventListener('abort', onParentAbort);
           
           if (!response.ok) {
              const errData = await response.json().catch(() => ({}));
@@ -4542,30 +4741,40 @@ export default function App() {
           
         } catch (e) {
           clearTimeout(timeoutId);
+          effectController.signal.removeEventListener('abort', onParentAbort);
+          if (cancelled || effectController.signal.aborted) throw new Error('CANCELLED');
           if (e.name === 'AbortError') throw new Error('Timeout (>10s)');
           if (e.message.includes('Failed to fetch') || e.message.includes('NetworkError')) throw new Error('Conexión bloqueada.');
           throw e; 
         }
       };
 
-      // 1. SATÉLITE CLIMA (Incluye visibility, dew_point_2m, relative_humidity_2m, pressure_msl y cape para Taró/niebla y tormentas)
-      try {
-        weatherJson = await fetchWithTimeout(`https://api.open-meteo.com/v1/forecast?latitude=${beach.lat}&longitude=${beach.lon}&hourly=temperature_2m,apparent_temperature,dew_point_2m,relative_humidity_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,precipitation,weather_code,uv_index,cloud_cover,visibility,cape&timezone=Europe%2FMadrid&past_days=2&forecast_days=7`);
+      // 1 y 2. SATÉLITE CLIMA + MARINO EN PARALELO (reduce latencia a la mitad y evita race conditions)
+      const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${beach.lat}&longitude=${beach.lon}&hourly=temperature_2m,apparent_temperature,dew_point_2m,relative_humidity_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,precipitation,weather_code,uv_index,cloud_cover,visibility,cape&timezone=Europe%2FMadrid&past_days=2&forecast_days=7`;
+      const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${beach.lat}&longitude=${beach.lon}&hourly=wave_height,wave_period,wave_direction,sea_surface_temperature,sea_level_height_msl,ocean_current_velocity,ocean_current_direction&models=best_match&timezone=Europe%2FMadrid&past_days=14&forecast_days=7`;
+
+      const [weatherSettled, marineSettled] = await Promise.allSettled([
+        fetchWithTimeout(weatherUrl),
+        fetchWithTimeout(marineUrl)
+      ]);
+      if (cancelled) return;
+
+      if (weatherSettled.status === 'fulfilled') {
+        weatherJson = weatherSettled.value;
         setRawWeatherData(weatherJson);
-      } catch (e) {
-        console.warn("Satélite de clima caído. Activando auto-rescate.", e);
+      } else {
+        console.warn("Satélite de clima caído. Activando auto-rescate.", weatherSettled.reason);
         localClimateDown = true;
         setIsClimateDown(true);
       }
 
-      // 2. SATÉLITE MARINO
-      try {
-        marineJson = await fetchWithTimeout(`https://marine-api.open-meteo.com/v1/marine?latitude=${beach.lat}&longitude=${beach.lon}&hourly=wave_height,wave_period,wave_direction,sea_surface_temperature,sea_level_height_msl,ocean_current_velocity,ocean_current_direction&models=best_match&timezone=Europe%2FMadrid&past_days=14&forecast_days=7`);
+      if (marineSettled.status === 'fulfilled') {
+        marineJson = marineSettled.value;
         setRawMarineData(marineJson);
-      } catch (e) {
-         setErrorDetails({ general: `El satélite marino no responde: ${e.message}` });
-         setIsLoading(false);
-         return; 
+      } else {
+        setErrorDetails({ general: `El satélite marino no responde: ${marineSettled.reason?.message || 'Error de red'}` });
+        setIsLoading(false);
+        return;
       }
 
       // 3. PROCESAMOS LOS DATOS
@@ -4653,7 +4862,7 @@ export default function App() {
               wqStatus = "Riesgo Alto / Posibilidad Aliviaderos";
               wqColor = "text-red-600 font-bold";
               wqBg = "bg-red-50 border-red-200";
-              wqDesc = `Arrastre fluvial activo, posibilidad de aliviaderos abiertos y de contaminación de aguas en Misericordia (Lluvia 48h: ${rainSum.toFixed(1)}mm).`;
+              wqDesc = `Arrastre fluvial activo, posibilidad de aliviaderos abiertos y de contaminación de aguas en ${beach.name.split(',')[0]} (Lluvia 48h: ${rainSum.toFixed(1)}mm).`;
           } else if (rainSum >= 0.5) {
               wqStatus = "Precaución / Posible Arrastre";
               wqColor = "text-amber-600 font-bold";
@@ -4673,8 +4882,10 @@ export default function App() {
           let detectedTides = [];
           for (let j = 0; j < 24; j++) {
             const curr = dayTides[j].height;
-            const prev = j > 0 ? dayTides[j - 1].height : (marineJson?.hourly?.sea_level_height_msl?.[marineBaseIndex - 1] !== undefined ? Number(marineJson.hourly.sea_level_height_msl[marineBaseIndex - 1]) : curr);
-            const next = j < 23 ? dayTides[j + 1].height : (marineJson?.hourly?.sea_level_height_msl?.[marineBaseIndex + 24] !== undefined ? Number(marineJson.hourly.sea_level_height_msl[marineBaseIndex + 24]) : curr);
+            const prevRaw = marineJson?.hourly?.sea_level_height_msl?.[marineBaseIndex - 1];
+            const nextRaw = marineJson?.hourly?.sea_level_height_msl?.[marineBaseIndex + 24];
+            const prev = j > 0 ? dayTides[j - 1].height : (prevRaw !== undefined && prevRaw !== null ? Number(prevRaw) : curr);
+            const next = j < 23 ? dayTides[j + 1].height : (nextRaw !== undefined && nextRaw !== null ? Number(nextRaw) : curr);
 
             const isPeak = curr >= prev && curr >= next && (curr > prev || curr > next);
             const isTrough = curr <= prev && curr <= next && (curr < prev || curr < next);
@@ -4692,10 +4903,12 @@ export default function App() {
             }
           }
 
-          let tideState = "Marea Parada (Estacionaria) ⏸️";
+          let tideState = null;
           if (offset === 0) {
-            const currentHourVal = marineJson?.hourly?.sea_level_height_msl?.[marineBaseIndex + currentSystemHour] !== undefined ? Number(marineJson.hourly.sea_level_height_msl[marineBaseIndex + currentSystemHour]) : 0;
-            const nextHourVal = marineJson?.hourly?.sea_level_height_msl?.[marineBaseIndex + ((currentSystemHour + 1) % 24)] !== undefined ? Number(marineJson.hourly.sea_level_height_msl[marineBaseIndex + ((currentSystemHour + 1) % 24)]) : currentHourVal;
+            const currTideRaw = marineJson?.hourly?.sea_level_height_msl?.[marineBaseIndex + currentSystemHour];
+            const nextTideRaw = marineJson?.hourly?.sea_level_height_msl?.[marineBaseIndex + currentSystemHour + 1];
+            const currentHourVal = (currTideRaw !== undefined && currTideRaw !== null) ? Number(currTideRaw) : 0;
+            const nextHourVal = (nextTideRaw !== undefined && nextTideRaw !== null) ? Number(nextTideRaw) : currentHourVal;
             const diff = nextHourVal - currentHourVal;
             if (diff > 0.01) {
               tideState = "Subiendo (Llenante) 📈";
@@ -4705,19 +4918,20 @@ export default function App() {
               tideState = "Marea Parada (Estacionaria) ⏸️";
             }
 
-            // Sincronización automática de telemetría de boya (06:00 a 21:00)
+            // Sincronización automática de telemetría de boya (06:00 a 21:00) blindada con try/catch
             if (currentSystemHour >= 6 && currentSystemHour <= 21) {
-              const syncKey = `openwater_telem_synced_${currentSystemHour}_${selectedBeach}`;
-              if (typeof window !== 'undefined' && !sessionStorage.getItem(syncKey)) {
-                sessionStorage.setItem(syncKey, 'true');
-                const curMarineI = marineBaseIndex + currentSystemHour;
-                const curSatH = marineJson?.hourly?.wave_height_marine_best_match?.[curMarineI] ?? marineJson?.hourly?.wave_height?.[curMarineI];
-                const curSatDir = marineJson?.hourly?.wave_direction?.[curMarineI];
-                const curWindSpd = weatherJson?.hourly?.wind_speed_10m?.[weatherBaseIndex + currentSystemHour];
-                const curWindDir = weatherJson?.hourly?.wind_direction_10m?.[weatherBaseIndex + currentSystemHour];
-                const bH = latestBuoyHeight ? parseFloat(latestBuoyHeight) : null;
-                
-                if (curSatH && bH) {
+              try {
+                const syncKey = `openwater_telem_synced_${currentSystemHour}_${selectedBeach}`;
+                if (typeof window !== 'undefined' && !sessionStorage.getItem(syncKey)) {
+                  const curMarineI = marineBaseIndex + currentSystemHour;
+                  const curSatH = marineJson?.hourly?.wave_height_marine_best_match?.[curMarineI] ?? marineJson?.hourly?.wave_height?.[curMarineI];
+                  const curSatDir = marineJson?.hourly?.wave_direction?.[curMarineI];
+                  const curWindSpd = weatherJson?.hourly?.wind_speed_10m?.[weatherBaseIndex + currentSystemHour];
+                  const curWindDir = weatherJson?.hourly?.wind_direction_10m?.[weatherBaseIndex + currentSystemHour];
+                  const bH = latestBuoyHeight ? parseFloat(latestBuoyHeight) : null;
+                  
+                  if (curSatH && bH) {
+                    sessionStorage.setItem(syncKey, 'true');
                   const fSesgoVal = (bH / curSatH).toFixed(2);
                   const telemPayload = {
                     action: 'registrar_telemetria',
@@ -4746,6 +4960,7 @@ export default function App() {
                   } catch(e) {}
                 }
               }
+              } catch (storageErr) {}
             }
           }
           
@@ -5339,12 +5554,24 @@ export default function App() {
           });
         }
 
+        if (cancelled) return;
         setBeachData(daysProcessed);
         setCurrentNowData(tempCurrentNow);
+        if (pendingJumpDayRef.current) {
+          const { dateStr, offset } = pendingJumpDayRef.current;
+          pendingJumpDayRef.current = null;
+          const matchIdx = dateStr ? daysProcessed.findIndex(d => d && d.isoDate === dateStr) : -1;
+          if (matchIdx !== -1) {
+            setSelectedDay(matchIdx);
+          } else if (offset !== undefined && offset !== null) {
+            setSelectedDay(Math.max(1, Math.min(daysProcessed.length - 1, Number(offset) + 1)));
+          }
+        }
         setLastUpdatedAt(new Date());
         setIsLoading(false);
 
       } catch (err) {
+        if (cancelled) return;
         console.error(err);
         setErrorDetails({ general: err.message });
         setIsLoading(false);
@@ -5352,13 +5579,19 @@ export default function App() {
     };
 
     fetchRealData();
-    
-  }, [selectedBeach, dataRefreshKey, calibrationHistory]);
+    return () => {
+      cancelled = true;
+      effectController.abort();
+    };
+  }, [selectedBeach, dataRefreshKey, calibrationHistory, cloudConfigSectores, adminManualScaleFactors]);
 
   function handleDayChange(index) {
     setSelectedDay(index);
     setHasRequestedAi(false);
     setExpertAdvice("");
+    setExpandedHourIdx(null);
+    setActiveInfoTip(null);
+    setSelectedSpotHourIdx(null);
   };
 
   async function handleAskExpert() {
@@ -5537,9 +5770,9 @@ export default function App() {
                 const parsed = JSON.parse(match[1]);
                 if (parsed.storageKey) {
                   const cloudTs = Number(parsed.timestamp || 0);
-                  const localTs = Number(localTimes[parsed.storageKey] || 0);
-                  // Solo aceptar la actualización de la nube si es más reciente o igual a la marca de tiempo local
-                  if (cloudTs >= localTs) {
+                  const currentTs = Math.max(Number(localTimes[parsed.storageKey] || 0), Number(mergedTimes[parsed.storageKey] || 0));
+                  // Solo aceptar la actualización de la nube si es más reciente o igual a la marca de tiempo más reciente
+                  if (cloudTs >= currentTs) {
                     if (parsed.factor !== undefined && parsed.factor !== null && !isNaN(Number(parsed.factor))) {
                       mergedFactors[parsed.storageKey] = parseFloat(parsed.factor);
                       mergedTimes[parsed.storageKey] = cloudTs;
@@ -5557,8 +5790,10 @@ export default function App() {
 
         setAdminManualScaleFactors(mergedFactors);
         setAdminFactorApprovalTimes(mergedTimes);
-        localStorage.setItem('openwater_admin_scale_factors', JSON.stringify(mergedFactors));
-        localStorage.setItem('openwater_admin_approval_times', JSON.stringify(mergedTimes));
+        try {
+          localStorage.setItem('openwater_admin_scale_factors', JSON.stringify(mergedFactors));
+          localStorage.setItem('openwater_admin_approval_times', JSON.stringify(mergedTimes));
+        } catch (e) {}
       } else {
         console.error("Error reading sheets history:", json.message);
       }
@@ -5625,6 +5860,8 @@ export default function App() {
 
   useEffect(() => {
     if (activeTab !== 'comparison') return;
+    let cancelled = false;
+    const controller = new AbortController();
     
     const fetchComparisonData = async () => {
       setIsCompLoading(true);
@@ -5633,36 +5870,47 @@ export default function App() {
         const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${beach.lat}&longitude=${beach.lon}&hourly=wind_speed_10m,wind_direction_10m&models=gfs_seamless,ecmwf_ifs&timezone=Europe%2FMadrid`;
         const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${beach.lat}&longitude=${beach.lon}&hourly=wave_height,wave_period,wave_direction&models=best_match,ncep_gfswave016&timezone=Europe%2FMadrid`;
         
-        const [wRes, mRes] = await Promise.all([
-          fetch(weatherUrl).then(r => r.json()),
-          fetch(marineUrl).then(r => r.json())
+        const [wResp, mResp] = await Promise.all([
+          fetch(weatherUrl, { signal: controller.signal }),
+          fetch(marineUrl, { signal: controller.signal })
         ]);
+        if (!wResp.ok || !mResp.ok) throw new Error(`HTTP ${wResp.status}/${mResp.status}`);
+        const [wRes, mRes] = await Promise.all([wResp.json(), mResp.json()]);
+        if (cancelled) return;
         
         const hourlyList = [];
-        const times = wRes.hourly.time.slice(0, 24); // Hoy
-        for (let i = 0; i < 24; i++) {
-          const timeStr = times[i].split('T')[1];
+        const times = (wRes?.hourly?.time || []).slice(0, 24); // Hoy
+        for (let i = 0; i < times.length; i++) {
+          const timeStr = String(times[i] || '').split('T')[1] || `${String(i).padStart(2, '0')}:00`;
+          const wGfs = wRes?.hourly?.wind_speed_10m_gfs_seamless?.[i];
+          const wEcmwf = wRes?.hourly?.wind_speed_10m_ecmwf_ifs?.[i];
           hourlyList.push({
             time: timeStr,
-            windGfs: Math.round((wRes.hourly.wind_speed_10m_gfs_seamless[i] || 0) / 1.852),
-            windDirGfs: wRes.hourly.wind_direction_10m_gfs_seamless[i],
-            windEcmwf: Math.round((wRes.hourly.wind_speed_10m_ecmwf_ifs[i] || 0) / 1.852),
-            windDirEcmwf: wRes.hourly.wind_direction_10m_ecmwf_ifs[i],
-            waveEcmwf: mRes.hourly.wave_height_marine_best_match[i],
-            periodEcmwf: mRes.hourly.wave_period_marine_best_match[i],
-            waveGfs: mRes.hourly.wave_height_ncep_gfswave016[i],
-            periodGfs: mRes.hourly.wave_period_ncep_gfswave016[i]
+            windGfs: wGfs !== undefined && wGfs !== null ? Math.round(wGfs / 1.852) : null,
+            windDirGfs: wRes?.hourly?.wind_direction_10m_gfs_seamless?.[i] ?? null,
+            windEcmwf: wEcmwf !== undefined && wEcmwf !== null ? Math.round(wEcmwf / 1.852) : null,
+            windDirEcmwf: wRes?.hourly?.wind_direction_10m_ecmwf_ifs?.[i] ?? null,
+            waveEcmwf: mRes?.hourly?.wave_height_marine_best_match?.[i] ?? mRes?.hourly?.wave_height?.[i] ?? null,
+            periodEcmwf: mRes?.hourly?.wave_period_marine_best_match?.[i] ?? mRes?.hourly?.wave_period?.[i] ?? null,
+            waveGfs: mRes?.hourly?.wave_height_ncep_gfswave016?.[i] ?? null,
+            periodGfs: mRes?.hourly?.wave_period_ncep_gfswave016?.[i] ?? null
           });
         }
         setComparisonForecast(hourlyList);
       } catch (err) {
+        if (cancelled || err?.name === 'AbortError') return;
         console.error("Error loading comparison data:", err);
+        setComparisonForecast(null);
       } finally {
-        setIsCompLoading(false);
+        if (!cancelled) setIsCompLoading(false);
       }
     };
     
     fetchComparisonData();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [activeTab, selectedBeach]);
 
   function handleVerifyPin(e) {
@@ -5820,41 +6068,45 @@ export default function App() {
 
   async function handleSendReport(e) {
     e.preventDefault();
+    if (isSendingReport) return;
     setIsSendingReport(true);
     setReportStatus(null);
     
-    const currentHourIndex = new Date().getHours();
-    const todayForecast = beachData ? beachData[1] : null;
-    const hourForecast = todayForecast ? todayForecast.hourly.find(h => h.time === `${currentHourIndex.toString().padStart(2, '0')}:00`) : null;
+    const todayIso = getIsoDateString();
+    const isAdminToday = !adminFechaNado || adminFechaNado === todayIso;
+    const hourForecast = adminForecast || getForecastForSlot(adminPlaya, adminFechaNado, adminHoraNado, beachData, comparisonForecast, selectedBeach, cloudConfigSectores);
     
-    // Buscar previsiones de modelos brutos para esa hora en el comparador
+    // Buscar previsiones de modelos brutos para esa playa, fecha y hora exactas
     let ecmwfVal = "";
     let gfsVal = "";
     let todoSurfVal = "";
     
+    const searchHour = cleanHourString(adminHoraNado || "12:00").split(':')[0].trim().padStart(2, '0');
     let foundInMemory = false;
-    if (comparisonForecast) {
-      const searchHour = (adminHoraNado || "").split(':')[0].trim().padStart(2, '0');
-      const matchedHour = comparisonForecast.find(h => h.time.startsWith(searchHour));
+    if (comparisonForecast && isAdminToday && adminPlaya === selectedBeach) {
+      const matchedHour = comparisonForecast.find(h => (h.time || '').startsWith(searchHour));
       if (matchedHour) {
-        ecmwfVal = matchedHour.waveEcmwf;
-        gfsVal = matchedHour.waveGfs;
-        todoSurfVal = matchedHour.waveEcmwf; // Copernicus/ECMWF
+        ecmwfVal = matchedHour.waveEcmwf ?? "";
+        gfsVal = matchedHour.waveGfs ?? "";
+        todoSurfVal = ecmwfVal;
         foundInMemory = true;
       }
     }
 
-    if (!foundInMemory) {
+    if (!foundInMemory && adminPlaya !== 'todas') {
       try {
         const beach = BEACHES[adminPlaya] || BEACHES.misericordia;
-        const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${beach.lat}&longitude=${beach.lon}&hourly=wave_height&models=best_match,ncep_gfswave016&timezone=Europe%2FMadrid`;
-        const res = await fetch(marineUrl).then(r => r.json());
-        const searchHour = (adminHoraNado || "").split(':')[0].trim().padStart(2, '0');
-        const matchedIdx = res.hourly.time.findIndex(t => t.split('T')[1].startsWith(searchHour));
-        if (matchedIdx !== -1) {
-          ecmwfVal = res.hourly.wave_height_marine_best_match[matchedIdx] || "";
-          gfsVal = res.hourly.wave_height_ncep_gfswave016[matchedIdx] || "";
-          todoSurfVal = ecmwfVal;
+        const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${beach.lat}&longitude=${beach.lon}&hourly=wave_height&models=best_match,ncep_gfswave016&timezone=Europe%2FMadrid&past_days=2`;
+        const resp = await fetch(marineUrl);
+        if (resp.ok) {
+          const res = await resp.json();
+          const targetPrefix = `${adminFechaNado || todayIso}T${searchHour}`;
+          const matchedIdx = (res?.hourly?.time || []).findIndex(t => String(t).startsWith(targetPrefix));
+          if (matchedIdx !== -1) {
+            ecmwfVal = res.hourly.wave_height_marine_best_match?.[matchedIdx] ?? res.hourly.wave_height?.[matchedIdx] ?? "";
+            gfsVal = res.hourly.wave_height_ncep_gfswave016?.[matchedIdx] ?? "";
+            todoSurfVal = ecmwfVal;
+          }
         }
       } catch (err) {
         console.error("Error al rescatar previsiones satélite para Admin:", err);
@@ -5893,10 +6145,10 @@ export default function App() {
       appVientoNudos: hourForecast ? hourForecast.windS : "",
       appVientoDir: hourForecast ? hourForecast.windDir : "",
       notasCalibracion: isAlertMode ? `[ALERTA_OFICIAL] [${(adminAlertSeverity || 'warning').toUpperCase()}] ${adminNotas}` : adminNotas,
-      boyaAltura: adminBoyaAltura || (latestBuoyHeight ? latestBuoyHeight : (ecmwfVal || "")), 
-      boyaPeriodo: adminBoyaPeriodo || (latestBuoyPeriod || ""),
-      boyaDireccion: adminBoyaDireccion || ((latestBuoyDir && Number(latestBuoyDir) !== 110) ? latestBuoyDir : (hourForecast && hourForecast.swellDir ? hourForecast.swellDir : "")),
-      boyaTemp: adminBoyaTemp || (latestBuoyTemp || ""),
+      boyaAltura: adminBoyaAltura || (isAdminToday && latestBuoyHeight ? latestBuoyHeight : (ecmwfVal || "")), 
+      boyaPeriodo: adminBoyaPeriodo || (isAdminToday ? (latestBuoyPeriod || "") : ""),
+      boyaDireccion: adminBoyaDireccion || (isAdminToday && latestBuoyDir !== null && latestBuoyDir !== undefined && Number(latestBuoyDir) !== 110 ? latestBuoyDir : (hourForecast && hourForecast.swellDir !== undefined ? hourForecast.swellDir : "")),
+      boyaTemp: adminBoyaTemp || (isAdminToday ? (latestBuoyTemp || "") : ""),
       modelEcmwfOlas: ecmwfVal,
       modelGfsOlas: gfsVal,
       modelTodoSurfOlas: todoSurfVal
@@ -5911,30 +6163,33 @@ export default function App() {
         body: JSON.stringify(payload)
       });
 
-      // HITO 39: Detección automática de anomalía telemétrica y registro en Caja Negra
-      const realW = Number(adminRealVientoFza || 0);
-      const appW = Number(hourForecast?.windS || 0);
-      const realH = swimmerScaleToMeters(adminRealOlas) || 0;
-      const appH = Number(hourForecast?.swellH || 0);
+      // HITO 39 / 53.9: Detección automática de anomalía telemétrica SOLO en modo calibración física
+      if (!isAlertMode && !isBuoyOnlyMode && hourForecast) {
+        const parsedRealW = parseFloat(String(adminRealVientoFza || '').replace(',', '.'));
+        const realW = Number.isFinite(parsedRealW) ? parsedRealW : 0;
+        const appW = Number(hourForecast.windS || 0);
+        const realH = swimmerScaleToMeters(adminRealOlas) || 0;
+        const appH = Number(hourForecast.swellH || 0);
 
-      if ((realW > 0 && Math.abs(realW - appW) >= 6.0) || (realH > 0 && Math.abs(realH - appH) / realH > 0.30)) {
-        logAtmosphericAnomaly({
-          fecha: adminFechaNado,
-          hora: adminHoraNado,
-          playa: adminPlaya,
-          origenDato: originLabel,
-          vientoSat: appW,
-          vientoReal: realW,
-          olaSat: appH,
-          olaReal: realH,
-          presionMSL: hourForecast?.presionMSL || '',
-          humidity: hourForecast?.humidity || '',
-          dewPoint: hourForecast?.dewPoint || '',
-          airTemp: hourForecast?.airTemp || '',
-          cape: hourForecast?.cape || '',
-          taroRisk: hourForecast?.localRule || '',
-          notas: `Anomalía telemétrica registrada por Admin: ${adminNotas}`
-        });
+        if ((realW > 0 && Math.abs(realW - appW) >= 6.0) || (realH > 0 && Math.abs(realH - appH) / realH > 0.30)) {
+          logAtmosphericAnomaly({
+            fecha: adminFechaNado,
+            hora: adminHoraNado,
+            playa: adminPlaya,
+            origenDato: originLabel,
+            vientoSat: appW,
+            vientoReal: realW,
+            olaSat: appH,
+            olaReal: realH,
+            presionMSL: hourForecast.presionMSL || '',
+            humidity: hourForecast.humidity || '',
+            dewPoint: hourForecast.dewPoint || '',
+            airTemp: hourForecast.airTemp || '',
+            cape: hourForecast.cape || '',
+            taroRisk: hourForecast.localRule || '',
+            notas: `Anomalía telemétrica registrada por Admin: ${adminNotas}`
+          });
+        }
       }
 
       // Actualización Inmediata en Pantalla (Solo si la sesión es de hoy o más reciente que la lectura actual)
@@ -5973,21 +6228,22 @@ export default function App() {
       setAdminSentidoDeriva('none');
       setAdminAutoLoadStatus(null);
       
-      // Esperar 2.5 segundos para dar tiempo a que Google Sheets inserte la fila antes de refrescar el historial
+      // Mantener bloqueado el botón hasta cerrar para evitar envíos duplicados
       setTimeout(() => {
         fetchCalibrationHistory();
         setIsAdminModalOpen(false);
         setReportStatus(null);
+        setIsSendingReport(false);
       }, 2500);
     } catch (err) {
       setReportStatus({ type: 'error', text: `Error de conexión: ${err.message}` });
-    } finally {
       setIsSendingReport(false);
     }
   };
 
   async function handleSendSwimmerReport(e) {
     e.preventDefault();
+    if (isSendingSwimmerReport) return;
     if (!swimmerIsOnlyMessage && (swimmerRealOlas === null || swimmerRealOlas === undefined)) {
       setSwimmerReportStatus({ 
         type: 'error', 
@@ -5998,38 +6254,41 @@ export default function App() {
     setIsSendingSwimmerReport(true);
     setSwimmerReportStatus(null);
     
-    const swimHour = parseInt((swimmerHoraNado || "").split(':')[0]) || 12;
-    const todayForecast = beachData ? beachData[1] : null;
-    const hourForecast = todayForecast ? todayForecast.hourly.find(h => h.time === `${swimHour.toString().padStart(2, '0')}:00`) : null;
+    const todayIso = getIsoDateString();
+    const isSwimmerToday = !swimmerFechaNado || swimmerFechaNado === todayIso;
+    const hourForecast = swimmerForecast || getForecastForSlot(swimmerPlaya, swimmerFechaNado, swimmerHoraNado, beachData, comparisonForecast, selectedBeach, cloudConfigSectores);
     
-    // Buscar previsiones de modelos brutos para esa hora en el comparador
+    // Buscar previsiones de modelos brutos para esa playa, fecha y hora exactas
     let ecmwfVal = "";
     let gfsVal = "";
     let todoSurfVal = "";
     
+    const searchHour = cleanHourString(swimmerHoraNado || "12:00").split(':')[0].trim().padStart(2, '0');
     let foundInMemory = false;
-    if (comparisonForecast) {
-      const searchHour = (swimmerHoraNado || "").split(':')[0].trim().padStart(2, '0');
-      const matchedHour = comparisonForecast.find(h => h.time.startsWith(searchHour));
+    if (comparisonForecast && isSwimmerToday && swimmerPlaya === selectedBeach) {
+      const matchedHour = comparisonForecast.find(h => (h.time || '').startsWith(searchHour));
       if (matchedHour) {
-        ecmwfVal = matchedHour.waveEcmwf;
-        gfsVal = matchedHour.waveGfs;
-        todoSurfVal = matchedHour.waveEcmwf; // Copernicus/ECMWF
+        ecmwfVal = matchedHour.waveEcmwf ?? "";
+        gfsVal = matchedHour.waveGfs ?? "";
+        todoSurfVal = ecmwfVal;
         foundInMemory = true;
       }
     }
 
     if (!foundInMemory) {
       try {
-        const beach = BEACHES[swimmerPlaya];
-        const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${beach.lat}&longitude=${beach.lon}&hourly=wave_height&models=best_match,ncep_gfswave016&timezone=Europe%2FMadrid`;
-        const res = await fetch(marineUrl).then(r => r.json());
-        const searchHour = (swimmerHoraNado || "").split(':')[0].trim().padStart(2, '0');
-        const matchedIdx = res.hourly.time.findIndex(t => t.split('T')[1].startsWith(searchHour));
-        if (matchedIdx !== -1) {
-          ecmwfVal = res.hourly.wave_height_marine_best_match[matchedIdx] || "";
-          gfsVal = res.hourly.wave_height_ncep_gfswave016[matchedIdx] || "";
-          todoSurfVal = ecmwfVal;
+        const beach = BEACHES[swimmerPlaya] || BEACHES.misericordia;
+        const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${beach.lat}&longitude=${beach.lon}&hourly=wave_height&models=best_match,ncep_gfswave016&timezone=Europe%2FMadrid&past_days=2`;
+        const resp = await fetch(marineUrl);
+        if (resp.ok) {
+          const res = await resp.json();
+          const targetPrefix = `${swimmerFechaNado || todayIso}T${searchHour}`;
+          const matchedIdx = (res?.hourly?.time || []).findIndex(t => String(t).startsWith(targetPrefix));
+          if (matchedIdx !== -1) {
+            ecmwfVal = res.hourly.wave_height_marine_best_match?.[matchedIdx] ?? res.hourly.wave_height?.[matchedIdx] ?? "";
+            gfsVal = res.hourly.wave_height_ncep_gfswave016?.[matchedIdx] ?? "";
+            todoSurfVal = ecmwfVal;
+          }
         }
       } catch (err) {
         console.error("Error al rescatar previsiones satélite para Nadador:", err);
@@ -6038,16 +6297,18 @@ export default function App() {
 
     const derivaSuffix = swimmerSentidoDeriva === 'poniente' ? ' | Deriva: Poniente (Torremolinos)' : swimmerSentidoDeriva === 'levante' ? ' | Deriva: Levante (Puerto)' : '';
     let sesgoAutomatico = '';
-    if (!swimmerIsOnlyMessage && swimmerRealOlas) {
+    if (!swimmerIsOnlyMessage && swimmerRealOlas && hourForecast) {
       const swimmerObsWave = swimmerScaleToMeters(swimmerRealOlas) || 0.45;
-      const swimmerAppWave = swimmerForecast ? swimmerForecast.swellH : (hourForecast ? hourForecast.swellH : 0.25);
-      const waveDiff = Math.abs(swimmerObsWave - swimmerAppWave);
-      if (waveDiff <= 0.10) {
-        sesgoAutomatico = ` | Sesgo: Clavada (Δ ${waveDiff.toFixed(2)}m)`;
-      } else if (swimmerAppWave > swimmerObsWave) {
-        sesgoAutomatico = ` | Sesgo: Sobredimensionada (Δ ${waveDiff.toFixed(2)}m)`;
-      } else {
-        sesgoAutomatico = ` | Sesgo: Subdimensionada (Δ ${waveDiff.toFixed(2)}m)`;
+      const swimmerAppWave = Number(hourForecast.swellH);
+      if (Number.isFinite(swimmerAppWave)) {
+        const waveDiff = Math.abs(swimmerObsWave - swimmerAppWave);
+        if (waveDiff <= 0.10) {
+          sesgoAutomatico = ` | Sesgo: Clavada (Δ ${waveDiff.toFixed(2)}m)`;
+        } else if (swimmerAppWave > swimmerObsWave) {
+          sesgoAutomatico = ` | Sesgo: Sobredimensionada (Δ ${waveDiff.toFixed(2)}m)`;
+        } else {
+          sesgoAutomatico = ` | Sesgo: Subdimensionada (Δ ${waveDiff.toFixed(2)}m)`;
+        }
       }
     }
     const sesgoSuffix = swimmerBiasChip === 'over' ? ' | Sesgo: Sobredimensionada' : swimmerBiasChip === 'under' ? ' | Sesgo: Subdimensionada' : swimmerBiasChip === 'accurate' ? ' | Sesgo: Clavada' : sesgoAutomatico;
@@ -6075,10 +6336,10 @@ export default function App() {
       appVientoNudos: hourForecast ? hourForecast.windS : "",
       appVientoDir: hourForecast ? hourForecast.windDir : "",
       notasCalibracion: swimmerIsOnlyMessage ? "Mensaje libre de nadador" : `Reporte público de nadador${derivaSuffix}${sesgoSuffix}`,
-      boyaAltura: latestBuoyHeight || ecmwfVal || (hourForecast ? hourForecast.swellH : ""), 
-      boyaPeriodo: latestBuoyPeriod || "",
-      boyaDireccion: latestBuoyDir || (hourForecast && hourForecast.swellDir ? hourForecast.swellDir : "110"),
-      boyaTemp: latestBuoyTemp || "",
+      boyaAltura: (isSwimmerToday && latestBuoyHeight) ? latestBuoyHeight : (ecmwfVal || (hourForecast ? hourForecast.swellH : "")), 
+      boyaPeriodo: isSwimmerToday ? (latestBuoyPeriod || "") : "",
+      boyaDireccion: (isSwimmerToday && latestBuoyDir !== null && latestBuoyDir !== undefined) ? latestBuoyDir : (hourForecast && hourForecast.swellDir !== undefined ? hourForecast.swellDir : ""),
+      boyaTemp: isSwimmerToday ? (latestBuoyTemp || "") : "",
       modelEcmwfOlas: ecmwfVal,
       modelGfsOlas: gfsVal,
       modelTodoSurfOlas: todoSurfVal
@@ -6095,7 +6356,6 @@ export default function App() {
       setSwimmerReportStatus({ type: 'success', text: '¡Tu reporte ha sido enviado con éxito! Muchas gracias.' });
       setSwimmerSensaciones('');
       setSwimmerName('');
-      setSwimmerIsOnlyMessage(false);
       setSwimmerSentidoDeriva('none');
       setSwimmerBiasChip(null);
       setSwimmerRealOlas(null);
@@ -6103,11 +6363,16 @@ export default function App() {
       setTimeout(() => {
         fetchCalibrationHistory();
         setIsSwimmerModalOpen(false);
+        setSwimmerIsOnlyMessage(false);
+        setSwimmerRealResaca(1);
+        setSwimmerRealCorriente(1);
+        setSwimmerMedusas('Ninguna');
+        setSwimmerAgua('Limpia');
         setSwimmerReportStatus(null);
+        setIsSendingSwimmerReport(false);
       }, 2500);
     } catch (err) {
       setSwimmerReportStatus({ type: 'error', text: `Error de conexión: ${err.message}` });
-    } finally {
       setIsSendingSwimmerReport(false);
     }
   };
@@ -6359,17 +6624,7 @@ export default function App() {
           </span>
         </div>
         <button
-          onClick={() => {
-            setSwimmerPlaya(selectedBeach);
-            const currentHour = new Date().getHours();
-            setSwimmerHoraNado(`${currentHour.toString().padStart(2, '0')}:00`);
-            setSwimmerRealOlas(null);
-            setSwimmerRealResaca(1);
-            setSwimmerRealCorriente(1);
-            setSwimmerSensaciones('');
-            setSwimmerReportStatus(null);
-            setIsSwimmerModalOpen(true);
-          }}
+          onClick={() => openSwimmerReportPrefilled(selectedBeach, getIsoDateString())}
           className="w-full md:w-auto bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-5 rounded-xl transition-all shadow-md hover:shadow-lg text-xs flex items-center justify-center gap-2 shrink-0"
         >
           <Bot size={16} />
@@ -6730,11 +6985,8 @@ export default function App() {
         {!isLoading && currentNowData && (() => {
           const shortBeachName = (BEACHES[selectedBeach]?.name || '').split(',')[0];
           const realTimeLabel = (() => {
-            const rawH = activeBuoyReading?.horaStr || '';
-            if (!rawH) return '';
-            if (rawH.includes('T')) return `${rawH.split('T')[1].substring(0, 5)}h`;
-            if (rawH.includes(':')) return `${rawH.substring(0, 5)}h`;
-            return rawH;
+            const cleaned = cleanHourString(activeBuoyReading?.horaStr || '');
+            return cleaned ? `${cleaned}h` : '';
           })();
           const hasAnyRealSensor = activeBuoyReading && (
             activeBuoyReading.altura !== null ||
@@ -7271,10 +7523,21 @@ export default function App() {
                 {(() => {
                   const activeWaterTemp = getActiveWaterTempValue();
                   const neopreneRec = getNeopreneRecommendation(activeWaterTemp);
-                  const activeAirTemp = currentDayData?.hourly?.[0]?.airTemp || 22;
-                  const activeWindKts = currentDayData?.hourly?.[0]?.windS || 5;
-                  const activeClouds = currentDayData?.hourly?.[0]?.cloudCover || 0;
-                  const thermo = calculateThermocline(activeWaterTemp, activeAirTemp, activeWindKts, activeClouds);
+                  // Seleccionar hora actual (si Hoy y dentro de 06-21h) o mediodía (13:00) en lugar de siempre las 06:00 AM
+                  const refHourObj = (() => {
+                    const hrs = currentDayData?.hourly || [];
+                    if (hrs.length === 0) return null;
+                    if (selectedDay === 1) {
+                      const nowHr = new Date().getHours();
+                      const matchNow = hrs.find(h => parseInt(String(h.time || '').split(':')[0], 10) === nowHr);
+                      if (matchNow) return matchNow;
+                    }
+                    return hrs.find(h => String(h.time || '').startsWith('13:')) || hrs[Math.floor(hrs.length / 2)] || hrs[0];
+                  })();
+                  const activeAirTemp = isClimateDown ? '-' : (refHourObj?.airTemp ?? 22);
+                  const activeWindKts = isClimateDown ? '-' : (refHourObj?.windS !== undefined && refHourObj?.windS !== null ? refHourObj.windS : 5);
+                  const activeClouds = isClimateDown ? '-' : (refHourObj?.cloudCover !== undefined && refHourObj?.cloudCover !== null ? refHourObj.cloudCover : 0);
+                  const thermo = calculateThermocline(activeWaterTemp, activeAirTemp, activeWindKts, activeClouds, isClimateDown);
 
                   return (
                     <div id="asistencia-termica-neopreno" className="scroll-mt-4 bg-slate-900 text-slate-100 p-5 rounded-2xl shadow-sm border border-slate-800 space-y-4">
@@ -7347,6 +7610,14 @@ export default function App() {
                             {thermo.type === 'stratified' ? (
                               <span className="text-[9px] font-black text-amber-400 bg-amber-950/80 px-2 py-0.5 rounded border border-amber-500/40">
                                 +{thermo.delta}°C Contraste
+                              </span>
+                            ) : thermo.type === 'normal' ? (
+                              <span className="text-[9px] font-bold text-sky-300 bg-sky-950/80 px-2 py-0.5 rounded border border-sky-500/40">
+                                Ligero +{thermo.delta}°C
+                              </span>
+                            ) : thermo.type === 'unavailable' ? (
+                              <span className="text-[9px] font-bold text-slate-300 bg-slate-800 px-2 py-0.5 rounded border border-slate-600">
+                                Sin clima
                               </span>
                             ) : (
                               <span className="text-[9px] font-bold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded border border-emerald-500/40">
@@ -7487,7 +7758,7 @@ export default function App() {
                         <strong className="text-lg font-black text-emerald-300 block mt-0.5">
                           {activeBuoyReading && activeBuoyReading.tempAgua !== null
                             ? `${activeBuoyReading.tempAgua.toFixed(1)}°C`
-                            : (latestBuoyTemp ? `${latestBuoyTemp}°C` : '—')}
+                            : '—'}
                         </strong>
                         <span className="text-[9.5px] text-slate-300/90 font-semibold block mt-0.5">
                           🛰️ Satélite: <strong className="text-blue-200">{currentDayData.temps.water}°C</strong>
@@ -7533,15 +7804,12 @@ export default function App() {
                   <div className="flex flex-wrap justify-between items-center gap-2 pt-2 border-t border-cyan-800/40">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[9.5px] text-slate-400">
                       <span>
-                        Origen: {showPuertosIframe ? '📡 Puertos del Estado (Estación 2056 - Málaga)' : activeBuoyReading?.fuente || '📡 Boya 1514 + Dique 4505'}
+                        Origen: {showPuertosIframe ? '📡 Puertos del Estado (Boya 1514 / Widget 35218 - Málaga)' : activeBuoyReading?.fuente || '📡 Boya 1514 + Dique 4505'}
                       </span>
                       <span className="font-medium text-slate-300">
                         Última lectura: {(() => {
-                          const rawH = activeBuoyReading?.horaStr || '';
-                          if (!rawH) return 'Hoy, 08:00h';
-                          if (rawH.includes('T')) return `Hoy, ${rawH.split('T')[1].substring(0, 5)}h`;
-                          if (rawH.includes(':')) return `Hoy, ${rawH.substring(0, 5)}h`;
-                          return `Hoy, ${rawH}`;
+                          const cleaned = cleanHourString(activeBuoyReading?.horaStr || '');
+                          return cleaned ? `Hoy, ${cleaned}h` : 'Sin señal reciente (>2h)';
                         })()}
                       </span>
                     </div>
@@ -7649,10 +7917,7 @@ export default function App() {
                            </div>
                          </div>
                           <button
-                            onClick={() => {
-                              setSwimmerRealOlas(null);
-                              setIsSwimmerModalOpen(true);
-                            }}
+                            onClick={() => openSwimmerReportPrefilled(selectedBeach, getYesterdayIsoString())}
                             className="shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2 text-xs w-full sm:w-auto cursor-pointer"
                           >
                             📝 ¿Nadaste ayer? Reportar estado
@@ -7674,6 +7939,7 @@ export default function App() {
                       onSelectHour={(idx) => setSelectedSpotHourIdx(idx)}
                       customFacing={compassCustomFacing ? compassCustomFacing[selectedBeach] : undefined}
                       customSectors={compassCustomSectors ? compassCustomSectors[selectedBeach] : undefined}
+                      targetDate={currentDayData.isoDate}
                     />
                   </div>
                 )}
@@ -8102,7 +8368,7 @@ export default function App() {
                               <p className="text-[10px] text-slate-400 font-medium">Sol, paseo, calidad del agua, medusas y mareas</p>
                             </div>
                           </div>
-                          {beachWeather?.beachComfort && (
+                          {!isClimateDown && beachWeather?.beachComfort && (
                             <span className={`px-2.5 py-1 rounded-xl border text-[10.5px] font-extrabold flex items-center gap-1 shrink-0 ${beachWeather.beachComfort.badge}`}>
                               <span>{beachWeather.beachComfort.icon}</span>
                               <span>{beachWeather.beachComfort.title}</span>
@@ -8115,7 +8381,12 @@ export default function App() {
                           {/* Subcolumna izquierda (7 cols en PC): Clima en Arena + Calidad + Medusas */}
                           <div className="lg:col-span-7 space-y-3.5">
                             {/* Bloque 1: Clima en Arena */}
-                            {beachWeather && (
+                            {isClimateDown ? (
+                              <div className="p-3 rounded-xl bg-slate-100 border border-slate-200 text-xs text-slate-600 font-semibold flex items-center gap-2">
+                                <span>📡</span>
+                                <span>Satélite de clima temporalmente desconectado · Mostrando datos marinos y mareas.</span>
+                              </div>
+                            ) : beachWeather && (
                               <div className="grid grid-cols-2 gap-2 text-left">
                                 <div className="bg-slate-50/90 p-2.5 rounded-xl border border-slate-200/70 flex items-center gap-2">
                                   <span className="text-xl shrink-0 leading-none">{beachWeather.dominantIcon}</span>
@@ -8207,7 +8478,7 @@ export default function App() {
                                   <span className={`font-black uppercase text-xs ${currentDayData.waterQuality.color}`}>
                                     {currentDayData.waterQuality.status}
                                   </span>
-                                  {currentDayData.waterQuality.status === "Riesgo Alto" && <AlertTriangle size={15} className="text-red-500" />}
+                                  {String(currentDayData.waterQuality.status || '').includes("Riesgo Alto") && <AlertTriangle size={15} className="text-red-500" />}
                                 </div>
                                 <span className="text-[11px] font-medium text-slate-600 leading-snug">
                                   {currentDayData.waterQuality.desc}
@@ -8284,7 +8555,7 @@ export default function App() {
 
                             {tideAmplitude !== null && (
                               <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl border border-slate-200/80 bg-slate-50 text-[10px] font-semibold text-slate-600">
-                                <span>Desnivel hoy:</span>
+                                <span>{selectedDay === 1 ? 'Desnivel hoy:' : 'Desnivel del día:'}</span>
                                 <strong className="text-slate-800">
                                   ~{tideAmplitude.toFixed(2)}m ({tideAmplitude < 0.35 ? 'marea muy suave' : tideAmplitude < 0.65 ? 'marea suave' : 'marea viva'})
                                 </strong>
@@ -8926,9 +9197,9 @@ export default function App() {
         onOpenPushConfig={() => setIsPushModalOpen(true)}
         onJumpToBeachDay={(playaKey, dateStr, offset) => {
           if (playaKey && BEACHES[playaKey] && playaKey !== selectedBeach) {
+            pendingJumpDayRef.current = { dateStr, offset };
             handleSelectBeach(playaKey);
-          }
-          if (Array.isArray(beachData) && beachData.length > 0) {
+          } else if (Array.isArray(beachData) && beachData.length > 0) {
             const matchIdx = dateStr ? beachData.findIndex(d => d && d.isoDate === dateStr) : -1;
             if (matchIdx !== -1) {
               handleDayChange(matchIdx);
