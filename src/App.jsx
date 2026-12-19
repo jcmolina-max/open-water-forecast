@@ -46,13 +46,13 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.7 - UX: Guía Local Completa con Acordeón e Índice Rápido)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.8 - Auditoría Bloque 1: Blindaje Portada, Crashes y Motor Base)
 const APP_BUILD_INFO = {
-  version: "v9.4.53-7",
-  hito: "HITO_53_7",
-  nombreHito: "UX 53.7: Guía Local Completa (Acordeón + Índice Rápido)",
+  version: "v9.4.53-8",
+  hito: "HITO_53_8",
+  nombreHito: "Auditoría Bloque 1: Blindaje Portada, Crashes y Motor",
   rama: "MEJORAS",
-  fechaBuild: "2026-12-13"
+  fechaBuild: "2026-12-19"
 };
 
 const APPS_SCRIPT_WEBHOOK = "https://script.google.com/macros/s/AKfycbxj05C1DArK4ZQyQ16NNXlLnCWVbPdpLMz4TUOXhyA-6IEpALmofqfRzQ3fR7oJBsgd/exec";
@@ -821,8 +821,11 @@ function HourlySvgChart({ hourlyData }) {
     );
   }
 
-  const maxSwell = Math.max(1.0, ...hourlyData.map(h => parseFloat(h.swellH) || 0));
-  const maxWind = Math.max(20, ...hourlyData.map(h => parseFloat(h.windS) || 0));
+  const realMaxSwell = Math.max(0, ...hourlyData.map(h => parseFloat(h.swellH) || 0));
+  const realMaxWind = Math.max(0, ...hourlyData.map(h => parseFloat(h.windS) || 0));
+  const maxSwell = Math.max(1.0, realMaxSwell);
+  const maxWind = Math.max(20, realMaxWind);
+  const lastIdx = Math.max(1, hourlyData.length - 1);
 
   const width = 500;
   const height = 180;
@@ -835,7 +838,7 @@ function HourlySvgChart({ hourlyData }) {
   const chartHeight = height - paddingTop - paddingBottom;
 
   function getX(index) {
-    return paddingLeft + (index * (chartWidth / 23));
+    return paddingLeft + (index * (chartWidth / lastIdx));
   }
   function getYSwell(val) {
     const v = parseFloat(val) || 0;
@@ -855,7 +858,7 @@ function HourlySvgChart({ hourlyData }) {
     swellAreaPoints += ` L ${x} ${y}`;
     swellLinePoints += (idx === 0 ? "M" : " L") + ` ${x} ${y}`;
   });
-  swellAreaPoints += ` L ${getX(23)} ${height - paddingBottom} Z`;
+  swellAreaPoints += ` L ${getX(hourlyData.length - 1)} ${height - paddingBottom} Z`;
 
   let windLinePoints = "";
   hourlyData.forEach((h, idx) => {
@@ -864,7 +867,8 @@ function HourlySvgChart({ hourlyData }) {
     windLinePoints += (idx === 0 ? "M" : " L") + ` ${x} ${y}`;
   });
 
-  const hoveredData = hoveredIdx !== null ? hourlyData[hoveredIdx] : null;
+  const safeHoveredIdx = (hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < hourlyData.length) ? hoveredIdx : null;
+  const hoveredData = safeHoveredIdx !== null ? hourlyData[safeHoveredIdx] : null;
 
   return (
     <div className="relative bg-white p-4 rounded-xl border border-slate-100 shadow-inner flex flex-col items-center">
@@ -872,14 +876,14 @@ function HourlySvgChart({ hourlyData }) {
         <div className="flex gap-4">
           <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 bg-blue-500 rounded-full inline-block"></span>
-            Oleaje (máx: {maxSwell.toFixed(2)}m)
+            Oleaje (máx: {realMaxSwell.toFixed(2)}m)
           </span>
           <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-0.5 bg-orange-500 border-t border-orange-500 border-dashed inline-block"></span>
-            Viento (máx: {maxWind.toFixed(1)}kt)
+            Viento (máx: {realMaxWind.toFixed(1)}kt)
           </span>
         </div>
-        <span className="text-slate-400">Desliza para ver detalle</span>
+        <span className="text-slate-400">Toca o desliza para detalle</span>
       </div>
 
       <div className="w-full overflow-x-auto select-none">
@@ -910,11 +914,11 @@ function HourlySvgChart({ hourlyData }) {
           <path d={swellLinePoints} stroke="#3b82f6" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
           <path d={windLinePoints} stroke="#ea580c" strokeWidth="2" strokeDasharray="4 3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
 
-          {hoveredIdx !== null && (
+          {safeHoveredIdx !== null && (
             <line
-              x1={getX(hoveredIdx)}
+              x1={getX(safeHoveredIdx)}
               y1={paddingTop}
-              x2={getX(hoveredIdx)}
+              x2={getX(safeHoveredIdx)}
               y2={height - paddingBottom}
               stroke="#cbd5e1"
               strokeWidth="1"
@@ -990,28 +994,30 @@ function HourlySvgChart({ hourlyData }) {
           </text>
 
           {hourlyData.map((h, idx) => {
-            const x = getX(idx) - (chartWidth / 46);
-            const w = chartWidth / 23;
+            const stepW = chartWidth / lastIdx;
+            const x = getX(idx) - (stepW / 2);
             return (
               <rect
                 key={idx}
                 x={x}
                 y={paddingTop}
-                width={w}
+                width={stepW}
                 height={chartHeight}
                 fill="transparent"
                 className="cursor-pointer"
                 onMouseEnter={() => setHoveredIdx(idx)}
                 onMouseMove={() => setHoveredIdx(idx)}
                 onMouseLeave={() => setHoveredIdx(null)}
+                onClick={() => setHoveredIdx(prev => (prev === idx ? null : idx))}
+                onTouchStart={() => setHoveredIdx(idx)}
               />
             );
           })}
         </svg>
       </div>
 
-      {hoveredIdx !== null && hoveredData && (
-        <div className="absolute top-[48px] left-1/2 transform -translate-x-1/2 bg-slate-800/95 border border-slate-700 text-white rounded-xl py-2 px-3 shadow-xl flex items-center gap-3 animate-in zoom-in-95 duration-100 z-30">
+      {safeHoveredIdx !== null && hoveredData && (
+        <div className="pointer-events-none absolute top-[48px] left-1/2 transform -translate-x-1/2 bg-slate-800/95 border border-slate-700 text-white rounded-xl py-2 px-3 shadow-xl flex items-center gap-3 animate-in zoom-in-95 duration-100 z-30">
           <div className="border-r border-slate-700 pr-2">
             <span className="block text-[8px] font-bold text-slate-400 uppercase">Hora</span>
             <span className="text-sm font-black text-white">{hoveredData.time}</span>
@@ -1049,15 +1055,24 @@ function NauticalSpotCompass({ beachKey, hourlyData, selectedIdx, onSelectHour, 
   const activeIdx = (selectedIdx !== null && selectedIdx >= 0 && selectedIdx < hourlyData.length) ? selectedIdx : 0;
   const currentHour = hourlyData[activeIdx] || hourlyData[0];
   const bObj = BEACHES[beachKey] || BEACHES.misericordia;
-  const facing = (customFacing !== undefined && !isNaN(customFacing)) ? customFacing : (bObj?.facing || 115);
-  const ejeEste = ((facing - 90 + 360) % 360) || 25;
-  const ejeOeste = (facing + 90) % 360 || 205;
+  const parsedCustomFacing = (customFacing !== undefined && customFacing !== null && customFacing !== '') ? Number(customFacing) : NaN;
+  const facing = Number.isFinite(parsedCustomFacing) ? ((parsedCustomFacing % 360) + 360) % 360 : (bObj?.facing ?? 115);
+  const ejeEste = (facing - 90 + 360) % 360;
+  const ejeOeste = (facing + 90) % 360;
 
-  const wSpd = parseFloat((currentHour.windS !== undefined ? currentHour.windS : (currentHour.viento || 0)).toString().replace(',', '.'));
-  const wDir = parseFloat((currentHour.windDir !== undefined ? currentHour.windDir : (currentHour.vientoDir || 210)).toString().replace(',', '.'));
-  const sH = parseFloat((currentHour.swellH !== undefined ? currentHour.swellH : (currentHour.olas || 0)).toString().replace(',', '.'));
-  const sP = parseFloat((currentHour.period !== undefined ? currentHour.period : (currentHour.periodo || 0)).toString().replace(',', '.'));
-  const sDir = parseFloat((currentHour.swellDir !== undefined ? currentHour.swellDir : (currentHour.olaDir || 115)).toString().replace(',', '.'));
+  const parseVisorNum = (primary, secondary, fallback) => {
+    const raw = (primary !== undefined && primary !== null && primary !== '' && primary !== '-')
+      ? primary
+      : ((secondary !== undefined && secondary !== null && secondary !== '' && secondary !== '-') ? secondary : null);
+    if (raw === null) return fallback;
+    const n = parseFloat(String(raw).replace(',', '.'));
+    return Number.isFinite(n) ? n : fallback;
+  };
+  const wSpd = parseVisorNum(currentHour.windS, currentHour.viento, 0);
+  const wDir = parseVisorNum(currentHour.windDir, currentHour.vientoDir, 210);
+  const sH = parseVisorNum(currentHour.swellH, currentHour.olas, 0);
+  const sP = parseVisorNum(currentHour.period, currentHour.periodo, 0);
+  const sDir = parseVisorNum(currentHour.swellDir, currentHour.olaDir, facing);
 
   let windColor = '#22d3ee'; // cyan
   if (wSpd >= 18) windColor = '#ef4444';
@@ -1565,7 +1580,7 @@ function parseSwimmerSensaciones(textVal) {
   const text = textVal !== null && textVal !== undefined ? String(textVal) : '';
   if (!text) return { nombre: 'Anónimo', medusas: 'Ninguna', agua: 'Limpia', comentario: '' };
   
-  const matchNew = text.match(/^\[Nombre:\s*([^|]+)\s*\|\s*Medusas:\s*([^|]+)\s*\|\s*Agua:\s*([^\]]+)\]\s*(.*)/i);
+  const matchNew = text.match(/^\[Nombre:\s*([^|\]]+?)\s*\|\s*Medusas:\s*([^|\]]+?)\s*\|\s*Agua:\s*([^|\]]+?)(?:\s*\|[^\]]*)?\]\s*([\s\S]*)$/i);
   if (matchNew) {
     return {
       nombre: matchNew[1].trim(),
@@ -1575,7 +1590,7 @@ function parseSwimmerSensaciones(textVal) {
     };
   }
   
-  const matchOld = text.match(/^\[Medusas:\s*([^|]+)\s*\|\s*Agua:\s*([^\]]+)\]\s*(.*)/i);
+  const matchOld = text.match(/^\[Medusas:\s*([^|\]]+?)\s*\|\s*Agua:\s*([^|\]]+?)(?:\s*\|[^\]]*)?\]\s*([\s\S]*)$/i);
   if (matchOld) {
     return {
       nombre: 'Anónimo',
@@ -3012,7 +3027,7 @@ export default function App() {
     }
     if (hour.ripRisk === 'Alta') {
       parts.push('resaca fuerte en orilla');
-    } else if (hour.ripRisk === 'Moderada') {
+    } else if (hour.ripRisk === 'Media' || hour.ripRisk === 'Moderada') {
       parts.push('resaca moderada');
     } else if (hour.hourScore >= 75) {
       parts.push('sin resaca');
@@ -3808,23 +3823,28 @@ export default function App() {
         return { label: 'Sin datos', score: 100, bg: 'bg-slate-800 border-slate-700 text-slate-300', icon: '⚪' };
       }
 
-      const avgScore = Math.round(hours.reduce((acc, h) => acc + Number(h.hourScore || 100), 0) / hours.length);
-      const avgWave = (hours.reduce((acc, h) => acc + Number(h.swellH || 0.1), 0) / hours.length).toFixed(2);
-      const avgWind = Math.round(hours.reduce((acc, h) => acc + Number(h.windS || 0), 0) / hours.length);
+      const avgScore = Math.round(
+        hours.reduce((acc, h) => acc + (h.hourScore !== undefined && h.hourScore !== null && !Number.isNaN(Number(h.hourScore)) ? Number(h.hourScore) : 100), 0) / hours.length
+      );
+      const avgWave = (hours.reduce((acc, h) => acc + (Number.isFinite(Number(h.swellH)) ? Number(h.swellH) : 0.1), 0) / hours.length).toFixed(2);
+      const avgWind = Math.round(hours.reduce((acc, h) => acc + (Number.isFinite(Number(h.windS)) ? Number(h.windS) : 0), 0) / hours.length);
 
-      const validWindDirs = hours.map(h => Number(h.windDir)).filter(d => !isNaN(d) && d >= 0);
+      const validWindDirs = hours.map(h => Number(h.windDir)).filter(d => Number.isFinite(d) && d >= 0);
       let windTag = '';
       if (validWindDirs.length > 0) {
-        const avgDir = Math.round(validWindDirs.reduce((a, b) => a + b, 0) / validWindDirs.length);
+        // Media circular (vectorial sin/cos) para evitar invertir Norte/Terral (350º+10º -> 0º, no 180º)
+        const sumSin = validWindDirs.reduce((acc, deg) => acc + Math.sin((deg * Math.PI) / 180), 0);
+        const sumCos = validWindDirs.reduce((acc, deg) => acc + Math.cos((deg * Math.PI) / 180), 0);
+        const avgDir = (Math.round((Math.atan2(sumSin, sumCos) * 180) / Math.PI) + 360) % 360;
         let wCompIcon = '💨';
         let wCompName = 'Poniente';
         if (avgDir >= 45 && avgDir <= 155) {
           wCompIcon = '🌊';
           wCompName = 'Levante';
-        } else if (avgDir >= 156 && avgDir <= 174) {
+        } else if (avgDir >= 156 && avgDir <= 195) {
           wCompIcon = '⚓';
           wCompName = 'Sur';
-        } else if (avgDir >= 175 && avgDir <= 284) {
+        } else if (avgDir >= 196 && avgDir <= 284) {
           wCompIcon = '💨';
           wCompName = 'Poniente';
         } else {
@@ -3840,7 +3860,7 @@ export default function App() {
       const hasLavadora = activeRules.some(r => String(r).includes('Lavadora'));
       const hasMarPicado = activeRules.some(r => String(r).includes('Mar Picado') || String(r).includes('Incómodo'));
       const hasFalsaCalma = activeRules.some(r => String(r).includes('Falsa Calma'));
-      const hasTaro = activeRules.some(r => String(r).includes('Taró') || String(r).includes('Bruma'));
+      const hasTaro = activeRules.some(r => String(r).includes('Taró') || String(r).includes('Bruma') || String(r).includes('Niebla'));
       const hasTormenta = activeRules.some(r => String(r).includes('Tormenta'));
 
       let waterLabel = 'Mar Calmo';
@@ -4021,25 +4041,48 @@ export default function App() {
     const num = parseFloat(str.replace(',', '.'));
     if (!isNaN(num)) return ((num % 360) + 360) % 360;
 
-    if (str === "N" || (str.includes("NORTE") && !str.includes("OESTE") && !str.includes("ESTE"))) return 0;
-    if (str.includes("NE") || str.includes("NORESTE") || str.includes("NORDESTE")) return 45;
+    // Comprobar rumbos compuestos y OESTE antes de ESTE/NORTE/SUR para evitar colisión de subcadena ("OESTE".includes("ESTE"))
+    if (str.includes("NORESTE") || str.includes("NORDESTE") || str === "NE" || /\bNE\b/.test(str)) return 45;
+    if (str.includes("SURESTE") || str.includes("SUDESTE") || str === "SE" || /\bSE\b/.test(str)) return 135;
+    if (str.includes("SUROESTE") || str.includes("SUDOESTE") || str === "SO" || str === "SW" || /\b(SO|SW)\b/.test(str)) return 225;
+    if (str.includes("NOROESTE") || str.includes("TERRAL") || str === "NO" || str === "NW" || /\b(NO|NW)\b/.test(str)) return 315;
+    if (str === "O" || str === "W" || str.includes("OESTE") || str.includes("PONIENTE")) return 270;
     if (str === "E" || str.includes("ESTE") || str.includes("LEVANTE")) return 90;
-    if (str.includes("SE") || str.includes("SURESTE") || str.includes("SUDESTE")) return 135;
-    if (str === "S" || (str.includes("SUR") && !str.includes("OESTE") && !str.includes("ESTE"))) return 180;
-    if (str.includes("SO") || str.includes("SW") || str.includes("SUROESTE") || str.includes("SUDOESTE") || str.includes("PONIENTE")) return 225;
-    if (str === "O" || str === "W" || str.includes("OESTE")) return 270;
-    if (str.includes("NO") || str.includes("NW") || str.includes("NOROESTE") || str.includes("TERRAL")) return 315;
+    if (str === "N" || str.includes("NORTE")) return 0;
+    if (str === "S" || str.includes("SUR")) return 180;
 
     return null;
+  }
+
+  // Búsqueda segura de sector en cloudConfigSectores (evita colisión 'levante' vs 'lev_anortado' / 'Levante Anortado')
+  function findCloudSectorById(sectors, secBaseKey) {
+    if (!Array.isArray(sectors) || !secBaseKey) return null;
+    const normKey = String(secBaseKey).toLowerCase().trim();
+    const exact = sectors.find((s) => {
+      const sid = String(s.id || '').toLowerCase().trim();
+      if (sid === normKey) return true;
+      if (normKey === 'lev_anortado' && sid === 'levante_anortado') return true;
+      if (normKey === 'levante_anortado' && sid === 'lev_anortado') return true;
+      return false;
+    });
+    if (exact) return exact;
+    return sectors.find((s) => {
+      const nm = String(s.name || '').toLowerCase();
+      if (normKey === 'levante') return nm.includes('levante') && !nm.includes('anortado');
+      if (normKey === 'lev_anortado' || normKey === 'levante_anortado') return nm.includes('anortado');
+      return nm.includes(normKey);
+    }) || null;
   }
 
   // Clasificador Físico de los 5 Sectores Meteorológicos Unificado por Playa
   function getSectorKeyForHour(beachKey, waveDir, windDir, windKnots, tempAire) {
     const parsedWind = parseWindDirToDegrees(windDir);
     const parsedWave = parseWindDirToDegrees(waveDir);
-    const wDir = parsedWind !== null ? parsedWind : (parsedWave !== null ? parsedWave : 110);
-    const wSpd = Number(windKnots || 6.5);
-    const temp = Number(tempAire || 26);
+    const rawDir = parsedWind !== null ? parsedWind : (parsedWave !== null ? parsedWave : 110);
+    // Normalizar 0º -> 360º y redondear decimales fronterizos (ej. 170.5º) para eliminar huecos entre sectores enteros
+    const wDir = Math.round(rawDir) === 0 ? 360 : Math.round(rawDir);
+    const wSpd = (windKnots !== undefined && windKnots !== null && windKnots !== '' && !Number.isNaN(Number(windKnots))) ? Number(windKnots) : 6.5;
+    const temp = (tempAire !== undefined && tempAire !== null && tempAire !== '' && !Number.isNaN(Number(tempAire))) ? Number(tempAire) : 26;
     const isFuerte = wSpd >= 12.0;
 
     // Terral por temperatura extrema de tierra
@@ -4054,7 +4097,8 @@ export default function App() {
       const cloudSecs = cloudConfigSectores[bKey].sectors;
       const matched = cloudSecs.find(s => s.min !== null && s.max !== null && wDir >= s.min && wDir <= s.max);
       if (matched && matched.id) {
-        return isFuerte ? `${matched.id}_fuerte` : `${matched.id}_suave`;
+        const canonicalId = matched.id === 'levante_anortado' ? 'lev_anortado' : matched.id;
+        return isFuerte ? `${canonicalId}_fuerte` : `${canonicalId}_suave`;
       }
     }
 
@@ -4084,10 +4128,10 @@ export default function App() {
 
     // 1. Google Sheets cloud config (Prioridad #1: Fuente de verdad oficial)
     if (cloudConfigSectores && cloudConfigSectores[beachKey] && Array.isArray(cloudConfigSectores[beachKey].sectors)) {
-      const wSpd = Number(windKnots || 6.5);
+      const wSpd = (windKnots !== undefined && windKnots !== null && windKnots !== '' && !Number.isNaN(Number(windKnots))) ? Number(windKnots) : 6.5;
       const isFuerte = wSpd >= 12.0;
       const secBaseKey = sectorKey.replace(/_(suave|fuerte)$/, '');
-      const cloudSec = cloudConfigSectores[beachKey].sectors.find(s => s.id === secBaseKey || String(s.name || '').toLowerCase().includes(secBaseKey));
+      const cloudSec = findCloudSectorById(cloudConfigSectores[beachKey].sectors, secBaseKey);
       if (cloudSec) {
         const cloudFactor = isFuerte ? cloudSec.factor_fuerte : cloudSec.factor_suave;
         if (cloudFactor !== null && cloudFactor !== undefined && cloudFactor !== '') {
@@ -4277,7 +4321,7 @@ export default function App() {
           const defPair = factoryDefaults[b.key]?.[sec.id] || [0.50, 0.70];
           const cloudSecs = cloudConfigSectores?.[b.key]?.sectors;
           if (Array.isArray(cloudSecs)) {
-            const cSec = cloudSecs.find(s => s.id === sec.id || String(s.name || '').toLowerCase().includes(sec.id));
+            const cSec = findCloudSectorById(cloudSecs, sec.id);
             if (cSec) {
               const fs = cSec.factor_suave !== undefined && cSec.factor_suave !== '' ? Number(String(cSec.factor_suave).replace(',', '.')) : null;
               const ff = cSec.factor_fuerte !== undefined && cSec.factor_fuerte !== '' ? Number(String(cSec.factor_fuerte).replace(',', '.')) : null;
@@ -4504,9 +4548,9 @@ export default function App() {
         }
       };
 
-      // 1. SATÉLITE CLIMA (Añadimos visibility, dew_point_2m y cape para tormentas convectivas)
+      // 1. SATÉLITE CLIMA (Incluye visibility, dew_point_2m, relative_humidity_2m, pressure_msl y cape para Taró/niebla y tormentas)
       try {
-        weatherJson = await fetchWithTimeout(`https://api.open-meteo.com/v1/forecast?latitude=${beach.lat}&longitude=${beach.lon}&hourly=temperature_2m,apparent_temperature,dew_point_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,precipitation,weather_code,uv_index,cloud_cover,visibility,cape&timezone=Europe%2FMadrid&past_days=2&forecast_days=7`);
+        weatherJson = await fetchWithTimeout(`https://api.open-meteo.com/v1/forecast?latitude=${beach.lat}&longitude=${beach.lon}&hourly=temperature_2m,apparent_temperature,dew_point_2m,relative_humidity_2m,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation_probability,precipitation,weather_code,uv_index,cloud_cover,visibility,cape&timezone=Europe%2FMadrid&past_days=2&forecast_days=7`);
         setRawWeatherData(weatherJson);
       } catch (e) {
         console.warn("Satélite de clima caído. Activando auto-rescate.", e);
@@ -4787,10 +4831,11 @@ export default function App() {
             let localRule = null;
             let ruleColor = "";
 
-            // Dynamic Scale Factor por 5 Sectores (F_orilla)
-            const hourAirTemp = localClimateDown ? 26 : (weatherJson?.hourly?.temperature_2m?.[i] || 26);
+            // Dynamic Scale Factor por 5 Sectores (F_orilla): si el satélite de clima cae o falta viento, pasa null para usar waveDir
+            const hourAirTemp = localClimateDown ? 26 : (weatherJson?.hourly?.temperature_2m?.[i] ?? 26);
             const hourApparentTemp = localClimateDown ? hourAirTemp : (weatherJson?.hourly?.apparent_temperature?.[i] ?? hourAirTemp);
-            const scaleFactor = getBoyaScaleFactor(selectedBeach, waveDir, windDir, windKnots, hourAirTemp);
+            const effectiveWindDirForSector = localClimateDown ? null : (weatherJson?.hourly?.wind_direction_10m?.[i] ?? null);
+            const scaleFactor = getBoyaScaleFactor(selectedBeach, waveDir, effectiveWindDirForSector, windKnots, hourAirTemp);
             
             // La clasificación del sector y el factor de escala aplicado dependen 100% EXCLUSIVAMENTE de la dirección real de la ola (waveDir)
             if ((selectedBeach === 'malagueta' || selectedBeach === 'pedregalejo') && waveDir >= 200 && waveDir <= 300) {
@@ -4957,8 +5002,8 @@ export default function App() {
                     hourScore -= ((gustKnots - 15) * 2);
                 }
                 
-                // MAGÓN (Ahora strictly limitado a olas de 0.5m o menos)
-                if (effectiveWaveHeight >= 0.4 && effectiveWaveHeight <= 0.5 && windKnots < 8 && period > 5.5) {
+                // MAGÓN (Estrictamente limitado a olas <=0.5m limpias, sin alertas previas graves ni rachas fuertes)
+                if (effectiveWaveHeight >= 0.4 && effectiveWaveHeight <= 0.5 && windKnots < 8 && avg3hWindKnots <= 8 && gustKnots <= 15 && period > 5.5 && ripRisk !== 'Alta' && (!localRule || localRule === "Escudo Activo")) {
                     hourScore = 100 - (effectiveWaveHeight * 10); 
                     localRule = "Magón";
                     ruleColor = "text-emerald-600";
@@ -5136,13 +5181,13 @@ export default function App() {
             const hasCloudOrRainTrigger = (!localClimateDown && (cloudCover >= 40 || rainProb >= 20));
             const hasHighCapeRisk = isSummerSeason && hourCape >= dynCapeMin && hasCloudOrRainTrigger;
 
-            // SOBRESCRITURAS POR PELIGRO MÁXIMO (Rayos, Niebla y CAPE Convectivo)
+            // SOBRESCRITURAS POR PELIGRO MÁXIMO (Rayos, Niebla sin doble castigo sobre Taró, y CAPE Convectivo)
             if (isThunderstorm) {
                 hourScore = 0;
                 localRule = "Tormenta ⚡";
                 ruleColor = "text-yellow-700 bg-yellow-300 border-yellow-500 shadow-sm";
-            } else if (!localClimateDown && visibility < 2000) {
-                hourScore = Math.max(0, hourScore - 40); // Castigo severo por pérdida de visibilidad
+            } else if (!localClimateDown && visibility < 2000 && !isSaturatedFogDrizzle && !taroRisk) {
+                hourScore = Math.max(0, hourScore - 40); // Castigo severo por pérdida de visibilidad (evita doble castigo si ya aplicó Taró/Niebla Saturada)
                 localRule = "Niebla 🌫️";
                 ruleColor = "text-slate-600 bg-slate-200 border-slate-300 shadow-sm";
             } else if (hasHighCapeRisk && (!localRule || localRule === "Escudo Activo" || localRule === "Magón")) {
@@ -5266,7 +5311,7 @@ export default function App() {
             name: beach.name,
             score: avgScore,
             temps: { 
-                air: localClimateDown ? "-" : Math.round(weatherJson?.hourly?.temperature_2m?.[noonIndex] || (new Date().getMonth() >= 4 && new Date().getMonth() <= 8 ? 29 : 18)), 
+                air: localClimateDown ? "-" : Math.round(weatherJson?.hourly?.temperature_2m?.[weatherBaseIndex + 12] ?? (new Date().getMonth() >= 4 && new Date().getMonth() <= 8 ? 29 : 18)), 
                 water: waterTemp
             },
             hourly: translatedHourlyData,
@@ -6446,7 +6491,7 @@ export default function App() {
                                 {recType === 'buoy_sync' ? '⚓' : recType === 'admin_report' ? '📋' : recType === 'swimmer_msg' ? '💬' : '👤'}
                               </span>
                               <span>
-                                {recType === 'buoy_sync' ? 'Boya Real Málaga' : (item.origenDato.startsWith('Admin') ? 'Admin' : (parsed.nombre && parsed.nombre !== 'Anónimo' ? parsed.nombre : 'Nadador Anónimo'))}
+                                {recType === 'buoy_sync' ? 'Boya Real Málaga' : (String(item.origenDato || '').startsWith('Admin') ? 'Admin' : (parsed.nombre && parsed.nombre !== 'Anónimo' ? parsed.nombre : 'Nadador Anónimo'))}
                               </span>
                               {typeBadge}
                             </div>
@@ -8336,28 +8381,41 @@ export default function App() {
                     const logType = getRecordType(selectedHistoryLog);
                     const isSwimmer = logType === 'swimmer_report';
                     
-                    const appOlas = parseFloat((selectedHistoryLog.appOlas || "0").toString().replace(",", "."));
+                    const parseSafeMetric = (val) => {
+                      if (val === undefined || val === null || val === '' || val === '-' || val === '—') return null;
+                      const n = parseFloat(String(val).replace(',', '.'));
+                      return Number.isFinite(n) ? n : null;
+                    };
+                    const appOlasNum = parseSafeMetric(selectedHistoryLog.appOlas);
+                    const appOlas = appOlasNum !== null ? appOlasNum : 0;
                     const swimmerRealM = swimmerScaleToMeters(selectedHistoryLog.realOlas);
+                    const hasValidComparison = appOlasNum !== null && Number.isFinite(swimmerRealM) && swimmerRealM > 0;
                     
-                    let diffPercent = 0;
-                    if (swimmerRealM > 0) {
+                    let diffPercent = null;
+                    if (hasValidComparison) {
                       diffPercent = Math.round((Math.abs(appOlas - swimmerRealM) / swimmerRealM) * 100);
                     }
                     
-                    let badgeColor = "bg-emerald-50 text-emerald-700 border-emerald-200";
-                    let badgeText = `Calibración Óptima (Desvío ${diffPercent}%)`;
-                    let suggestion = "El factor de escala dinámica de la boya se está adaptando correctamente a la orilla.";
+                    let badgeColor = "bg-slate-50 text-slate-600 border-slate-200";
+                    let badgeText = "Sin datos suficientes para desvío";
+                    let suggestion = "Falta la previsión de la app o la observación real de oleaje en este registro.";
                     
-                    if (diffPercent > 35) {
-                      badgeColor = "bg-red-50 text-red-700 border-red-200";
-                      badgeText = `Desviación Alta (Desvío ${diffPercent}%)`;
-                      suggestion = appOlas > swimmerRealM 
-                        ? "Nuestra App estimó olas demasiado altas. Considera reducir manualmente el factor de escala." 
-                        : "Nuestra App estimó olas demasiado bajas. Considera elevar el factor de escala.";
-                    } else if (diffPercent > 15) {
-                      badgeColor = "bg-amber-50 text-amber-700 border-amber-200";
-                      badgeText = `Ajuste Ligero (Desvío ${diffPercent}%)`;
-                      suggestion = "La estimación local es aceptable, dentro del umbral de precisión ordinario.";
+                    if (diffPercent !== null) {
+                      if (diffPercent > 35) {
+                        badgeColor = "bg-red-50 text-red-700 border-red-200";
+                        badgeText = `Desviación Alta (Desvío ${diffPercent}%)`;
+                        suggestion = appOlas > swimmerRealM 
+                          ? "Nuestra App estimó olas demasiado altas. Considera reducir manualmente el factor de escala." 
+                          : "Nuestra App estimó olas demasiado bajas. Considera elevar el factor de escala.";
+                      } else if (diffPercent > 15) {
+                        badgeColor = "bg-amber-50 text-amber-700 border-amber-200";
+                        badgeText = `Ajuste Ligero (Desvío ${diffPercent}%)`;
+                        suggestion = "La estimación local es aceptable, dentro del umbral de precisión ordinario.";
+                      } else {
+                        badgeColor = "bg-emerald-50 text-emerald-700 border-emerald-200";
+                        badgeText = `Calibración Óptima (Desvío ${diffPercent}%)`;
+                        suggestion = "El factor de escala dinámica de la boya se está adaptando correctamente a la orilla.";
+                      }
                     }
 
                     return (
@@ -8386,7 +8444,7 @@ export default function App() {
                           <div className="bg-white p-3.5 rounded-xl border border-slate-200 text-center flex flex-col justify-center">
                             <span className="text-[9px] font-bold text-slate-400 uppercase">Windy (ECMWF)</span>
                             <span className="text-sm font-black text-indigo-600 mt-1">
-                              {selectedHistoryLog.modelEcmwfOlas ? `${parseFloat(selectedHistoryLog.modelEcmwfOlas.toString().replace(",", ".")).toFixed(2)}m` : '—'}
+                              {parseSafeMetric(selectedHistoryLog.modelEcmwfOlas) !== null ? `${parseSafeMetric(selectedHistoryLog.modelEcmwfOlas).toFixed(2)}m` : '—'}
                             </span>
                             <span className="text-[9px] text-slate-400 font-semibold mt-1">Modelo Satélite Bruto</span>
                           </div>
@@ -8394,7 +8452,7 @@ export default function App() {
                           <div className="bg-white p-3.5 rounded-xl border border-slate-200 text-center flex flex-col justify-center">
                             <span className="text-[9px] font-bold text-slate-400 uppercase">Windy (GFS)</span>
                             <span className="text-sm font-black text-sky-600 mt-1">
-                              {selectedHistoryLog.modelGfsOlas ? `${parseFloat(selectedHistoryLog.modelGfsOlas.toString().replace(",", ".")).toFixed(2)}m` : '—'}
+                              {parseSafeMetric(selectedHistoryLog.modelGfsOlas) !== null ? `${parseSafeMetric(selectedHistoryLog.modelGfsOlas).toFixed(2)}m` : '—'}
                             </span>
                             <span className="text-[9px] text-slate-400 font-semibold mt-1">Modelo Satélite Bruto</span>
                           </div>
@@ -8402,7 +8460,7 @@ export default function App() {
                           <div className="bg-white p-3.5 rounded-xl border border-slate-200 text-center flex flex-col justify-center">
                             <span className="text-[9px] font-bold text-slate-400 uppercase">TodoSurf</span>
                             <span className="text-sm font-black text-emerald-600 mt-1">
-                              {selectedHistoryLog.modelTodoSurfOlas ? `${parseFloat(selectedHistoryLog.modelTodoSurfOlas.toString().replace(",", ".")).toFixed(2)}m` : '—'}
+                              {parseSafeMetric(selectedHistoryLog.modelTodoSurfOlas) !== null ? `${parseSafeMetric(selectedHistoryLog.modelTodoSurfOlas).toFixed(2)}m` : '—'}
                             </span>
                             <span className="text-[9px] text-slate-400 font-semibold mt-1">Copernicus/NOAA</span>
                           </div>
@@ -8410,9 +8468,9 @@ export default function App() {
                           <div className="bg-white p-3.5 rounded-xl border border-indigo-100 bg-indigo-50/10 text-center flex flex-col justify-center">
                             <span className="text-[9px] font-bold text-indigo-600 uppercase">Nuestra App (Orilla)</span>
                             <span className="text-sm font-black text-blue-600 mt-1">
-                              {selectedHistoryLog.appOlas ? `${parseFloat(selectedHistoryLog.appOlas.toString().replace(",", ".")).toFixed(2)}m` : '—'}
+                              {appOlasNum !== null ? `${appOlasNum.toFixed(2)}m` : '—'}
                             </span>
-                            <span className="text-[9px] font-black text-slate-600 mt-1">Score: {selectedHistoryLog.appScore}/100</span>
+                            <span className="text-[9px] font-black text-slate-600 mt-1">Score: {selectedHistoryLog.appScore ?? '—'}/100</span>
                           </div>
 
                           <div className="bg-white p-3.5 rounded-xl border border-slate-200 text-center flex flex-col justify-center col-span-2 md:col-span-1">
@@ -8426,8 +8484,9 @@ export default function App() {
                             <span className="text-[9px] text-slate-500 font-semibold mt-1">
                               {(() => {
                                 const buoyData = getBuoyReadingForLog(selectedHistoryLog);
-                                const dirVal = buoyData.dir || selectedHistoryLog.boyaDireccion;
-                                const dirText = dirVal ? `${getWindDirection(dirVal)} (${Math.round(dirVal)}º)` : '';
+                                const rawDir = (buoyData.dir !== null && buoyData.dir !== undefined && buoyData.dir !== '') ? buoyData.dir : selectedHistoryLog.boyaDireccion;
+                                const dirNum = parseSafeMetric(rawDir);
+                                const dirText = dirNum !== null ? `${getWindDirection(dirNum)} (${Math.round(dirNum)}º)` : '';
                                 const periodText = (buoyData.period && buoyData.period !== '—') ? buoyData.period : '';
                                 if (dirText && periodText) return `${dirText} • ${periodText}`;
                                 return dirText || periodText || '—';
@@ -8605,7 +8664,7 @@ export default function App() {
                                 <div className="grid grid-cols-4 gap-1 border-y border-blue-100/60 py-2 my-2 text-center text-xs">
                                   <div>
                                     <span className="block text-[8px] font-bold text-slate-400 uppercase">Altura</span>
-                                    <span className="font-black text-blue-600">{item.boyaAltura ? `${parseFloat(item.boyaAltura.toString().replace(',', '.')).toFixed(2)}m` : '—'}</span>
+                                    <span className="font-black text-blue-600">{parseBoyaNum(item.boyaAltura, 0.05, 15) !== null ? `${parseBoyaNum(item.boyaAltura, 0.05, 15).toFixed(2)}m` : '—'}</span>
                                   </div>
                                   <div>
                                     <span className="block text-[8px] font-bold text-slate-400 uppercase">Periodo</span>
@@ -8639,14 +8698,14 @@ export default function App() {
                                   </div>
                                   <div>
                                     <span className="block text-[9px] font-bold text-slate-400 uppercase font-semibold">Medusas</span>
-                                    <span className="font-black text-red-600">
-                                      {item.realResaca === '1' || item.realResaca === 1 ? 'No' : item.realResaca === '3' || item.realResaca === 3 ? 'Pocas' : 'Muchas'}
+                                    <span className={`font-black ${/muchas|abund/i.test(parsed.medusas || '') ? 'text-red-600' : /pocas|algun/i.test(parsed.medusas || '') ? 'text-amber-600' : 'text-emerald-600'}`}>
+                                      {parsed.medusas || 'Ninguna'}
                                     </span>
                                   </div>
                                   <div>
                                     <span className="block text-[9px] font-bold text-slate-400 uppercase font-semibold">Agua</span>
-                                    <span className="font-black text-indigo-600">
-                                      {item.realCorriente === '1' || item.realCorriente === 1 ? 'Limpia' : item.realCorriente === '3' || item.realCorriente === 3 ? 'Turbia' : 'Sucia'}
+                                    <span className={`font-black ${/sucia|espuma|basura/i.test(parsed.agua || '') ? 'text-red-600' : /turbia|algo/i.test(parsed.agua || '') ? 'text-amber-600' : 'text-indigo-600'}`}>
+                                      {parsed.agua || 'Limpia'}
                                     </span>
                                   </div>
                                 </div>
@@ -8698,7 +8757,7 @@ export default function App() {
                               )}
 
                               <div className="mt-2 pt-2 border-t border-slate-200/20 flex justify-between items-center text-[9px] text-slate-400 font-medium">
-                                <span>Origen: <strong className="text-indigo-500 font-semibold">{item.origenDato.split(':')[0]}</strong></span>
+                                <span>Origen: <strong className="text-indigo-500 font-semibold">{String(item.origenDato || 'Comunidad').split(':')[0]}</strong></span>
                                 <span>
                                   Reportado: <strong>{formatFriendlyDate(item.timestamp || item.fechaRegistro || item.fecha)}</strong>
                                 </span>
@@ -8759,20 +8818,28 @@ export default function App() {
                                 <td className="px-5 py-3 font-bold text-slate-700 border-r border-slate-100">{hour.time}</td>
                                 
                                 {/* ECMWF */}
-                                <td className="px-4 py-3 text-center font-black text-blue-600 bg-indigo-50/5">{hour.waveEcmwf.toFixed(2)}m</td>
+                                <td className="px-4 py-3 text-center font-black text-blue-600 bg-indigo-50/5">
+                                  {Number.isFinite(Number(hour.waveEcmwf)) && hour.waveEcmwf !== null ? `${Number(hour.waveEcmwf).toFixed(2)}m` : '—'}
+                                </td>
                                 <td className="px-4 py-3 text-center border-r border-slate-100 bg-indigo-50/5 font-semibold text-slate-700">
-                                  {hour.windEcmwf} kts <span className="text-[10px] text-slate-400">({getWindDirection(hour.windDirEcmwf)})</span>
+                                  {hour.windEcmwf !== null && hour.windEcmwf !== undefined ? `${hour.windEcmwf} kts` : '—'} <span className="text-[10px] text-slate-400">({getWindDirection(hour.windDirEcmwf)})</span>
                                 </td>
                                 
                                 {/* GFS */}
-                                <td className="px-4 py-3 text-center font-black text-blue-600 bg-sky-50/5">{hour.waveGfs.toFixed(2)}m</td>
+                                <td className="px-4 py-3 text-center font-black text-blue-600 bg-sky-50/5">
+                                  {Number.isFinite(Number(hour.waveGfs)) && hour.waveGfs !== null ? `${Number(hour.waveGfs).toFixed(2)}m` : '—'}
+                                </td>
                                 <td className="px-4 py-3 text-center border-r border-slate-100 bg-sky-50/5 font-semibold text-slate-700">
-                                  {hour.windGfs} kts <span className="text-[10px] text-slate-400">({getWindDirection(hour.windDirGfs)})</span>
+                                  {hour.windGfs !== null && hour.windGfs !== undefined ? `${hour.windGfs} kts` : '—'} <span className="text-[10px] text-slate-400">({getWindDirection(hour.windDirGfs)})</span>
                                 </td>
                                 
                                 {/* TodoSurf (Representado por Copernicus/NOAA) */}
-                                <td className="px-4 py-3 text-center font-black text-emerald-600 bg-emerald-50/5">{hour.waveEcmwf.toFixed(2)}m</td>
-                                <td className="px-4 py-3 text-center bg-emerald-50/5 font-semibold text-slate-700">{hour.periodEcmwf}s</td>
+                                <td className="px-4 py-3 text-center font-black text-emerald-600 bg-emerald-50/5">
+                                  {Number.isFinite(Number(hour.waveEcmwf)) && hour.waveEcmwf !== null ? `${Number(hour.waveEcmwf).toFixed(2)}m` : '—'}
+                                </td>
+                                <td className="px-4 py-3 text-center bg-emerald-50/5 font-semibold text-slate-700">
+                                  {hour.periodEcmwf !== null && hour.periodEcmwf !== undefined ? `${hour.periodEcmwf}s` : '—'}
+                                </td>
                               </tr>
                             ))
                           ) : (
@@ -8868,8 +8935,8 @@ export default function App() {
           { id: 'semaforo', short: 'Semáforo', num: '1', title: 'El Semáforo de Seguridad (Score 0 a 100)', icon: <Activity size={18} className="text-emerald-600 shrink-0" /> },
           { id: 'vientos', short: 'Vientos', num: '2', title: 'Los 4 Vientos de Málaga y Reglas Locales', icon: <Wind size={18} className="text-sky-600 shrink-0" /> },
           { id: 'visor', short: 'Visor y Deriva', num: '3', title: 'Visor Náutico, Deriva Lateral y Luz Solar', icon: <Compass size={18} className="text-indigo-600 shrink-0" /> },
-          { id: 'telemetria', short: 'Boya y Olas', num: '4', title: 'Telemetría Real (Boya 1514), Periodo y Energía (Kj)', icon: <Radio size={18} className="text-cyan-600 shrink-0" /> },
-          { id: 'calibracion', short: 'Calibración', num: '5', title: 'Calibración del Club, Reportes (1/5–5/5) y Coef. ×', icon: <Users size={18} className="text-emerald-600 shrink-0" /> },
+          { id: 'telemetria', short: 'Boya y Olas', num: '4', title: 'Telemetría Real (Boya 1514), Periodo y Energía (kJ)', icon: <Radio size={18} className="text-cyan-600 shrink-0" /> },
+          { id: 'calibracion', short: 'Calibración', num: '5', title: 'Calibración del Club y Reportes (1/5–5/5)', icon: <Users size={18} className="text-emerald-600 shrink-0" /> },
           { id: 'agua', short: 'Agua y Neopreno', num: '6', title: 'Temperatura del Agua, Termoclina y Neopreno', icon: <Thermometer size={18} className="text-blue-600 shrink-0" /> },
           { id: 'mareas', short: 'Mareas', num: '7', title: 'Mareas en Málaga (y por qué salen metros negativos)', icon: <Waves size={18} className="text-blue-500 shrink-0" /> },
           { id: 'riesgos', short: 'Taró y Riesgos', num: '8', title: 'Taró (Niebla), Tormentas (CAPE), Agua y Medusas', icon: <CloudFog size={18} className="text-amber-600 shrink-0" /> },
@@ -8986,13 +9053,13 @@ export default function App() {
                 {guideOpenSections.includes('semaforo') && (
                   <div className="px-4 pb-4 pt-1 border-t border-slate-100 space-y-3">
                     <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                      El <strong>Score OpenWater</strong> resume de un vistazo el estado de la playa combinando altura de ola calibrada en orilla, energía en Kj, fuerza y dirección del viento, deriva lateral, visibilidad (Taró) y riesgo de tormenta o lluvia reciente:
+                      El <strong>Score OpenWater</strong> resume de un vistazo el estado de la playa combinando altura de ola calibrada en orilla, energía en kJ, fuerza y dirección del viento, deriva lateral, visibilidad (Taró) y riesgo de tormenta o lluvia reciente:
                     </p>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                       <div className="bg-emerald-50 p-3.5 rounded-2xl border border-emerald-200">
                         <div className="flex items-center gap-2 mb-1.5">
-                          <span className="text-xs font-black px-2 py-0.5 rounded-full bg-emerald-600 text-white">80 - 100</span>
-                          <strong className="text-xs font-bold text-emerald-900">🟢 Excelente / Óptimo</strong>
+                          <span className="text-xs font-black px-2 py-0.5 rounded-full bg-emerald-600 text-white">71 - 100</span>
+                          <strong className="text-xs font-bold text-emerald-900">🟢 Óptimo / Excelente</strong>
                         </div>
                         <p className="text-[11px] text-emerald-800 leading-snug">
                           Mar apacible, balsa o rizado muy cómodo. Condiciones idóneas para cualquier nivel de natación.
@@ -9001,7 +9068,7 @@ export default function App() {
 
                       <div className="bg-amber-50 p-3.5 rounded-2xl border border-amber-200">
                         <div className="flex items-center gap-2 mb-1.5">
-                          <span className="text-xs font-black px-2 py-0.5 rounded-full bg-amber-600 text-white">60 - 79</span>
+                          <span className="text-xs font-black px-2 py-0.5 rounded-full bg-amber-600 text-white">41 - 70</span>
                           <strong className="text-xs font-bold text-amber-900">🟡 Precaución / Técnico</strong>
                         </div>
                         <p className="text-[11px] text-amber-800 leading-snug">
@@ -9011,7 +9078,7 @@ export default function App() {
 
                       <div className="bg-rose-50 p-3.5 rounded-2xl border border-rose-200">
                         <div className="flex items-center gap-2 mb-1.5">
-                          <span className="text-xs font-black px-2 py-0.5 rounded-full bg-rose-600 text-white">0 - 59</span>
+                          <span className="text-xs font-black px-2 py-0.5 rounded-full bg-rose-600 text-white">0 - 40</span>
                           <strong className="text-xs font-bold text-rose-900">🔴 Riesgo Alto / Adverso</strong>
                         </div>
                         <p className="text-[11px] text-rose-800 leading-snug">
@@ -9182,7 +9249,7 @@ export default function App() {
                 >
                   <span className="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
                     <Radio size={18} className="text-cyan-600 shrink-0" />
-                    <span>4. Telemetría Real (Boya 1514), Periodo y Energía (Kj)</span>
+                    <span>4. Telemetría Real (Boya 1514), Periodo y Energía (kJ)</span>
                   </span>
                   {guideOpenSections.includes('telemetria') ? <ChevronUp size={18} className="text-slate-400 shrink-0" /> : <ChevronDown size={18} className="text-slate-400 shrink-0" />}
                 </button>
@@ -9214,15 +9281,15 @@ export default function App() {
                       <strong className="text-slate-800 text-xs block mb-1.5">⏱️ Cómo interpretar el Periodo de ola (Tp / Tm · segundos entre crestas):</strong>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200/80">
-                          <span className="text-[11px] font-black text-amber-800 block">&lt; 4.5s · Mar corto / picado</span>
+                          <span className="text-[11px] font-black text-amber-800 block">&lt; 4s · Mar corto / picado</span>
                           <p className="text-[11px] text-amber-900/80 mt-0.5 leading-snug">Olas muy seguidas por viento local. Menos potencia, pero incómodo para coger aire.</p>
                         </div>
                         <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-200/80">
-                          <span className="text-[11px] font-black text-blue-800 block">4.5s – 6.5s · Oleaje medio</span>
+                          <span className="text-[11px] font-black text-blue-800 block">4s – 6.5s · Oleaje medio</span>
                           <p className="text-[11px] text-blue-900/80 mt-0.5 leading-snug">Mar más organizado. Permite llevar ritmo constante si la altura es moderada.</p>
                         </div>
                         <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200/80">
-                          <span className="text-[11px] font-black text-indigo-800 block">&gt; 7s · Mar de fondo</span>
+                          <span className="text-[11px] font-black text-indigo-800 block">≥ 6.5s · Mar de fondo</span>
                           <p className="text-[11px] text-indigo-900/80 mt-0.5 leading-snug">Olas espaciadas con mucha energía interna. Aunque parezca limpio, empuja fuerte en orilla.</p>
                         </div>
                       </div>
@@ -9231,7 +9298,7 @@ export default function App() {
                     <div className="bg-orange-50 p-3.5 rounded-xl border border-orange-200 text-xs text-orange-900 font-medium flex items-start gap-2.5">
                       <Info className="shrink-0 text-orange-600 mt-0.5" size={18} />
                       <p className="leading-snug">
-                        <strong>La regla al cuadrado de la Energía (Kj):</strong> una ola de 0.8m no tiene el doble de fuerza que una de 0.4m... <strong>¡tiene 4 veces más energía!</strong> A partir de 0.6m el empuje en el pecho se nota pesado; mira la Energía en Kj al desplegar cada hora.
+                        <strong>La regla al cuadrado de la Energía (kJ) y Coef. ×:</strong> una ola de 0.8m no tiene el doble de fuerza que una de 0.4m... <strong>¡tiene 4 veces más energía!</strong> El <strong>Coef. ×</strong> que ves al desplegar cada hora ajusta esa energía según la dirección y el periodo del oleaje.
                       </p>
                     </div>
                   </div>
@@ -9248,14 +9315,14 @@ export default function App() {
                 >
                   <span className="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
                     <Users size={18} className="text-emerald-600 shrink-0" />
-                    <span>5. Calibración del Club, Reportes (1/5–5/5) y Coef. ×</span>
+                    <span>5. Calibración del Club y Reportes (1/5–5/5)</span>
                   </span>
                   {guideOpenSections.includes('calibracion') ? <ChevronUp size={18} className="text-slate-400 shrink-0" /> : <ChevronDown size={18} className="text-slate-400 shrink-0" />}
                 </button>
                 {guideOpenSections.includes('calibracion') && (
                   <div className="px-4 pb-4 pt-2 border-t border-slate-100 space-y-3 text-xs sm:text-sm text-slate-600">
                     <p className="text-xs leading-relaxed">
-                      Cada playa responde distinto según de dónde venga el mar. Con tus reportes reales tras el nado (botón <strong>📝 Reportar estado</strong>), la app aprende un factor local (<strong>Coef. ×</strong>) para cada sector de viento/oleaje:
+                      Cada playa responde distinto según de dónde venga el mar. Con tus reportes reales tras el nado (botón <strong>📝 Reportar estado</strong>), la app calibra el factor de abrigo en orilla para cada sector de viento/oleaje:
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                       <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
@@ -9330,15 +9397,15 @@ export default function App() {
                       <strong className="text-slate-800 text-xs block mb-1.5">🏊 Referencia orientativa de Neopreno (según tolerancia personal):</strong>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
                         <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200/80">
-                          <strong className="text-amber-800 block">&gt; 22ºC</strong>
-                          <span>Bañador (agua templada)</span>
+                          <strong className="text-amber-800 block">≥ 21ºC</strong>
+                          <span>Bañador (agua agradable)</span>
                         </div>
                         <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200/80">
-                          <strong className="text-emerald-800 block">19ºC – 22ºC</strong>
+                          <strong className="text-emerald-800 block">18ºC – 21ºC</strong>
                           <span>Bañador o neopreno corto / sin mangas</span>
                         </div>
                         <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200/80">
-                          <strong className="text-sky-800 block">15ºC – 19ºC</strong>
+                          <strong className="text-sky-800 block">15ºC – 18ºC</strong>
                           <span>Neopreno completo (3/2mm o 4/3mm)</span>
                         </div>
                         <div className="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200/80">
@@ -9401,7 +9468,7 @@ export default function App() {
                       <div>
                         <strong className="text-slate-800">El Taró (Niebla marina de advección):</strong>
                         <p className="mt-0.5 leading-snug">
-                          Típico del verano cuando aire cálido de Levante pasa sobre agua fría de Poniente. <strong>Severo (&lt; 1 km):</strong> peligro real de desorientación pasadas las boyas amarillas. <strong>Moderado (1 a 2.5 km):</strong> visibilidad reducida hacia barcos y espigones; nada pegado a las boyas.
+                          Típico del verano cuando aire cálido de Levante pasa sobre agua fría de Poniente. <strong>Severo (&lt; 1 km):</strong> peligro real de desorientación pasadas las boyas amarillas. <strong>Moderado (1 a 3 km):</strong> visibilidad reducida hacia barcos y espigones; nada pegado a las boyas.
                         </p>
                       </div>
                     </div>
@@ -10529,7 +10596,7 @@ export default function App() {
 
                             if (cloudConfigSectores && cloudConfigSectores[bKey] && Array.isArray(cloudConfigSectores[bKey].sectors)) {
                               const updatedCloud = { ...cloudConfigSectores };
-                              const secObj = updatedCloud[bKey].sectors.find(s => s.id === secBaseKey || String(s.name || '').toLowerCase().includes(secBaseKey));
+                              const secObj = findCloudSectorById(updatedCloud[bKey].sectors, secBaseKey);
                               if (secObj) {
                                 if (isFuerte) secObj.factor_fuerte = fixedVal;
                                 else secObj.factor_suave = fixedVal;
@@ -10776,7 +10843,7 @@ export default function App() {
 
                                   let cloudFactorVal = null;
                                   if (cloudConfigSectores && cloudConfigSectores[bKey] && Array.isArray(cloudConfigSectores[bKey].sectors)) {
-                                    const cloudSec = cloudConfigSectores[bKey].sectors.find(s => s.id === sec.secBaseKey || String(s.name || '').toLowerCase().includes(sec.secBaseKey));
+                                    const cloudSec = findCloudSectorById(cloudConfigSectores[bKey].sectors, sec.secBaseKey);
                                     if (cloudSec) {
                                       const cVal = sec.isFuerte ? cloudSec.factor_fuerte : cloudSec.factor_suave;
                                       if (cVal !== null && cVal !== undefined && cVal !== '') {
