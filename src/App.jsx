@@ -36,7 +36,6 @@ import {
   Database,
   Video,
   Navigation,
-  Bell,
   BellRing,
   BellOff,
   ShieldCheck,
@@ -46,11 +45,11 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.10 - Auditoría Bloque 3: Panel Admin Completo)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.11 - Auditoría Bloque 4: Seguridad, Coherencia Tendencia/Admin y Limpieza)
 const APP_BUILD_INFO = {
-  version: "v9.4.53-10",
-  hito: "HITO_53_10",
-  nombreHito: "Auditoría Bloque 3: Panel Admin (Factores, Triangulación, Cruzado y Brújula)",
+  version: "v9.4.53-11",
+  hito: "HITO_53_11",
+  nombreHito: "Auditoría Bloque 4: Seguridad Backend, Tendencia, Admin 500 y Limpieza",
   rama: "MEJORAS",
   fechaBuild: "2026-12-19"
 };
@@ -64,20 +63,22 @@ const APPS_SCRIPT_WEBHOOK = "https://script.google.com/macros/s/AKfycbxj05C1DArK
  * @returns {object|null} { isAccurate: boolean, allowedMargin: number, diff: number }
  */
 const isForecastAccurate = (predHs, realHs) => {
-  if (predHs === null || realHs === null || isNaN(Number(predHs)) || isNaN(Number(realHs))) return null;
+  if (
+    predHs === null || predHs === undefined || predHs === '' ||
+    realHs === null || realHs === undefined || realHs === ''
+  ) return null;
   const p = Number(predHs);
   const r = Number(realHs);
+  if (!Number.isFinite(p) || !Number.isFinite(r)) return null;
   const diff = Math.abs(p - r);
-  let allowedMargin = 0.10; // Default para balsa
-
-  if (p <= 0.10) {
-    allowedMargin = 0.10; // 100% (+-0.10m)
-  } else if (p <= 0.20) {
-    allowedMargin = p * 0.50; // 50% (+-0.08 - 0.10m)
-  } else if (p <= 0.45) {
-    allowedMargin = p * 0.25; // 25% (+-0.07 - 0.11m)
+  // Margen monótono (sin caídas bruscas al cruzar 0.11m, 0.21m o 0.46m)
+  let allowedMargin = 0.10;
+  if (p <= 0.40) {
+    allowedMargin = 0.10;
+  } else if (p <= 0.65) {
+    allowedMargin = Math.max(0.10, p * 0.25);
   } else {
-    allowedMargin = p * 0.15; // 15% (estricto mar picado)
+    allowedMargin = Math.max(0.16, p * 0.20);
   }
 
   return {
@@ -113,9 +114,7 @@ const logAtmosphericAnomaly = async (data) => {
       notas: data.notas || 'Divergencia telemétrica crítica registrada'
     };
 
-    const targetUrl = typeof APPS_SCRIPT_WEBHOOK !== 'undefined' 
-      ? APPS_SCRIPT_WEBHOOK 
-      : (typeof WEBHOOK_URL !== 'undefined' ? WEBHOOK_URL : "https://script.google.com/macros/s/AKfycbxj05C1DArK4ZQyQ16NNXlLnCWVbPdpLMz4TUOXhyA-6IEpALmofqfRzQ3fR7oJBsgd/exec");
+    const targetUrl = APPS_SCRIPT_WEBHOOK;
 
     fetch(targetUrl, {
       method: 'POST',
@@ -315,17 +314,24 @@ const findGoldenSwimWindow = (hourlyData) => {
     const h2 = hourlyData[i + 1];
 
     const h1HourNum = parseInt((h1.time || "00:00").split(':')[0], 10);
-    // Excluir horas nocturnas (07:00 a 21:00) y riesgo de tormentas
-    if (h1HourNum < 7 || h1HourNum > 21) continue;
+    // Excluir madrugada y noche (07:00 a 19:00 -> última franja 19:00-20:00) y riesgo de tormentas
+    if (h1HourNum < 7 || h1HourNum > 19) continue;
     if (h1.localRule?.includes('Tormenta') || h2.localRule?.includes('Tormenta')) continue;
 
     const s1 = typeof h1.hourScore === 'number' ? h1.hourScore : 50;
     const s2 = typeof h2.hourScore === 'number' ? h2.hourScore : 50;
     const avgScore = (s1 + s2) / 2;
 
-    const w1 = parseFloat(h1.windS) || 0;
-    const w2 = parseFloat(h2.windS) || 0;
-    const avgWind = (w1 + w2) / 2;
+    const hasWind1 = h1.windS !== '-' && h1.windS !== undefined && h1.windS !== null && Number.isFinite(Number(h1.windS));
+    const hasWind2 = h2.windS !== '-' && h2.windS !== undefined && h2.windS !== null && Number.isFinite(Number(h2.windS));
+    const avgWindVal = (hasWind1 && hasWind2)
+      ? ((Number(h1.windS) + Number(h2.windS)) / 2).toFixed(1)
+      : (hasWind1 ? Number(h1.windS).toFixed(1) : (hasWind2 ? Number(h2.windS).toFixed(1) : '—'));
+
+    const maxWavePair = Math.max(Number(h1.swellH) || 0, Number(h2.swellH) || 0).toFixed(2);
+    const pairRule = (h1.localRule && h1.localRule !== 'Escudo Activo')
+      ? h1.localRule
+      : ((h2.localRule && h2.localRule !== 'Escudo Activo') ? h2.localRule : 'Mar Estable');
 
     if (avgScore > maxScoreAvg) {
       maxScoreAvg = avgScore;
@@ -333,14 +339,16 @@ const findGoldenSwimWindow = (hourlyData) => {
         startTime: h1.time,
         endTime: h2.time,
         avgScore: Math.round(avgScore),
-        avgWind: avgWind.toFixed(1),
-        condition: h1.localRule || "Mar Estable",
-        waveH: h1.swellH || "0.20",
+        avgWind: avgWindVal,
+        condition: pairRule,
+        waveH: maxWavePair,
         driftText: h1.drift?.short || "Sin deriva"
       };
     }
   }
 
+  // No anunciar "Ventana de Oro" si el mejor tramo del día está en temporal/riesgo alto (< 55)
+  if (!bestWindow || bestWindow.avgScore < 55) return null;
   return bestWindow;
 };
 
@@ -715,8 +723,8 @@ const BEACH_COASTAL_DEFS = {
   },
   rincon_victoria: {
     name: "Rincón de la Victoria",
-    lat: 36.7150,
-    lon: -4.2780,
+    lat: 36.714417,
+    lon: -4.287972,
     facing: 190,
     ejeCostaInicio: 280,
     ejeCostaFin: 100,
@@ -814,27 +822,28 @@ function getBeachWindComfort(windKnots, gustKnots) {
  * Bases: S+SSE 7.5 | SE 8.5 | SO 9.5 | resto 8.0. Periodo >5s +1.5 | <4s −0.5.
  */
 function getDynamicWaveEnergyCoefficient(waveDirDeg, period) {
-  const p = Number(period);
+  const hasPeriod = period !== undefined && period !== null && period !== '' && !Number.isNaN(Number(period));
+  const p = hasPeriod ? Number(period) : NaN;
   let base = 8.0;
 
-  if (waveDirDeg !== undefined && waveDirDeg !== null && !Number.isNaN(Number(waveDirDeg))) {
+  if (waveDirDeg !== undefined && waveDirDeg !== null && waveDirDeg !== '' && !Number.isNaN(Number(waveDirDeg))) {
     const d = ((Number(waveDirDeg) % 360) + 360) % 360;
-    // Sur (S) + Sur-Sureste (SSE): sectores 16 puntos contiguos (~146°–191°)
-    if (d >= 146.25 && d < 191.25) base = 7.5;
+    // Sur (S) + Sur-Sureste (SSE) + SSW (~146°–202.5°), Sureste (123.75°–146.25°), Suroeste (202.5°–247.5°)
+    if (d >= 146.25 && d < 202.5) base = 7.5;
     else if (d >= 123.75 && d < 146.25) base = 8.5; // Sureste (SE)
     else if (d >= 202.5 && d < 247.5) base = 9.5; // Suroeste (SO)
     else base = 8.0;
   }
 
   let coef = base;
-  if (!Number.isNaN(p)) {
+  if (hasPeriod && Number.isFinite(p) && p > 0) {
     if (p > 5) coef += 1.5;
     if (p < 4) coef -= 0.5;
   }
   return Math.round(coef * 100) / 100;
 };
 
-const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbxj05C1DArK4ZQyQ16NNXlLnCWVbPdpLMz4TUOXhyA-6IEpALmofqfRzQ3fR7oJBsgd/exec";
+const WEBHOOK_URL = APPS_SCRIPT_WEBHOOK;
 
 function HourlySvgChart({ hourlyData }) {
   const [hoveredIdx, setHoveredIdx] = useState(null);
@@ -2107,7 +2116,7 @@ function PushNotificationModal({
   onClose, 
   onOpenOpportunities,
   vapidPublicKey = "BBd2zgCtf2M_SnXfMy4WC6QScpQEt1R2317LqJiAWQbc19LBSIXcSsxLgRoZiNwz2ZNTw0JedEFnxuPRTVBWKh0",
-  webhookUrl = "https://script.google.com/macros/s/AKfycbxj05C1DArK4ZQyQ16NNXlLnCWVbPdpLMz4TUOXhyA-6IEpALmofqfRzQ3fR7oJBsgd/exec",
+  webhookUrl = APPS_SCRIPT_WEBHOOK,
   currentBeach = "misericordia"
 }) {
   const [permission, setPermission] = useState('default');
@@ -3426,6 +3435,8 @@ export default function App() {
 
   // Estados para el Socorrista IA
   const [expertAdvice, setExpertAdvice] = useState("");
+  const [expertAdviceIsError, setExpertAdviceIsError] = useState(false);
+  const [copiedAdvice, setCopiedAdvice] = useState(false);
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [hasRequestedAi, setHasRequestedAi] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
@@ -4041,7 +4052,8 @@ export default function App() {
       const hasLavadora = activeRules.some(r => String(r).includes('Lavadora'));
       const hasMarPicado = activeRules.some(r => String(r).includes('Mar Picado') || String(r).includes('Incómodo'));
       const hasFalsaCalma = activeRules.some(r => String(r).includes('Falsa Calma'));
-      const hasTaro = activeRules.some(r => String(r).includes('Taró') || String(r).includes('Bruma') || String(r).includes('Niebla'));
+      const hasTaroReal = activeRules.some(r => String(r).includes('Taró'));
+      const fogHoursCount = activeRules.filter(r => String(r).includes('Niebla') || String(r).includes('Bruma')).length;
       const hasTormenta = activeRules.some(r => String(r).includes('Tormenta'));
 
       let waterLabel = 'Mar Calmo';
@@ -4049,11 +4061,15 @@ export default function App() {
       let bg = 'bg-emerald-950/80 border-emerald-500/40 text-emerald-300';
 
       if (hasTormenta) {
-        waterLabel = 'Riesgo Tormenta ⚡';
+        waterLabel = 'Riesgo Tormenta';
         icon = '⚡';
         bg = 'bg-yellow-950/90 border-yellow-500/50 text-yellow-300';
-      } else if (hasTaro) {
-        waterLabel = 'Riesgo Taró 🌫️';
+      } else if (hasTaroReal) {
+        waterLabel = 'Riesgo Taró';
+        icon = '🌫️';
+        bg = 'bg-slate-900 border-slate-600 text-slate-200';
+      } else if (fogHoursCount >= 2 || (fogHoursCount >= 1 && avgScore < 80)) {
+        waterLabel = 'Bruma / Niebla';
         icon = '🌫️';
         bg = 'bg-slate-900 border-slate-600 text-slate-200';
       } else if (hasLavadora) {
@@ -4068,6 +4084,10 @@ export default function App() {
         waterLabel = 'Falsa Calma';
         icon = '⚠️';
         bg = 'bg-amber-950/90 border-amber-500/50 text-amber-300';
+      } else if (fogHoursCount === 1 && avgScore >= 80) {
+        waterLabel = 'Calmo · Bruma puntual';
+        icon = '🌤️';
+        bg = 'bg-emerald-950/75 border-emerald-500/40 text-emerald-200';
       } else if (avgScore >= 85) {
         waterLabel = avgWave <= 0.15 ? 'Balsa' : 'Calmo';
         icon = '🟢';
@@ -4682,13 +4702,21 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!isModalOpen) return;
+    const anyOverlayOpen = isBeachDropdownOpen || showPuertosIframe || isModalOpen || isAdminModalOpen || isSwimmerModalOpen || isPushModalOpen || isOpportunitiesModalOpen;
+    if (!anyOverlayOpen) return;
     const onKey = (e) => {
-      if (e.key === 'Escape') setIsModalOpen(false);
+      if (e.key !== 'Escape') return;
+      if (isBeachDropdownOpen) { setIsBeachDropdownOpen(false); return; }
+      if (showPuertosIframe) { setShowPuertosIframe(false); return; }
+      if (isPushModalOpen) { setIsPushModalOpen(false); return; }
+      if (isOpportunitiesModalOpen) { setIsOpportunitiesModalOpen(false); return; }
+      if (isSwimmerModalOpen) { setIsSwimmerModalOpen(false); return; }
+      if (isAdminModalOpen) { setIsAdminModalOpen(false); return; }
+      if (isModalOpen) { setIsModalOpen(false); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isModalOpen]);
+  }, [isBeachDropdownOpen, showPuertosIframe, isModalOpen, isAdminModalOpen, isSwimmerModalOpen, isPushModalOpen, isOpportunitiesModalOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -5595,68 +5623,110 @@ export default function App() {
   };
 
   async function handleAskExpert() {
+    const currentDayData = beachData?.[selectedDay];
+    if (!currentDayData || !Array.isArray(currentDayData.hourly) || currentDayData.hourly.length === 0) return;
+
+    const reqBeach = selectedBeach;
+    const reqDay = selectedDay;
     setHasRequestedAi(true);
     setIsAiLoading(true);
-    
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-    const currentDayData = beachData[selectedDay];
-    
-    if (!apiKey || apiKey === "") {
-        setExpertAdvice("Falta la API Key de Gemini en Vercel.");
-        setIsAiLoading(false);
-        return;
-    }
+    setExpertAdviceIsError(false);
+    setCopiedAdvice(false);
 
     try {
+      const daytimeHours = currentDayData.hourly.filter(h => {
+        const hr = parseInt(String(h.time || '').split(':')[0], 10);
+        return !isNaN(hr) && hr >= 8 && hr <= 19;
+      });
+      const sample = daytimeHours.length > 0 ? daytimeHours : currentDayData.hourly;
+      const avgWave = (sample.reduce((acc, h) => acc + (Number(h.swellH) || 0), 0) / sample.length).toFixed(2);
+      const maxWave = Math.max(...sample.map(h => Number(h.swellH) || 0)).toFixed(2);
+      const validWinds = sample.map(h => Number(h.windS)).filter(n => Number.isFinite(n));
+      const validGusts = sample.map(h => Number(h.gust)).filter(n => Number.isFinite(n));
+      const avgWind = validWinds.length > 0 ? Math.round(validWinds.reduce((a, b) => a + b, 0) / validWinds.length) : null;
+      const maxGust = validGusts.length > 0 ? Math.max(...validGusts) : null;
+      const middaySlot = sample[Math.floor(sample.length / 2)] || sample[0];
+
       const stormWarning = currentDayData.hasStormRisk ? " ¡HAY RIESGO DE TORMENTA ELÉCTRICA (RAYOS) HOY!" : "";
-      const windText = isClimateDown ? "(Ignora el viento porque satélite está caído)" : `Viento: ${currentDayData.hourly[0].windS} nudos. Cielo: ${currentDayData.hourly[0].cloudCover}% nublado. Calidad del agua: ${currentDayData.waterQuality.status}.`;
-      const extraMarine = `Medusas (heurístico): ${currentDayData.jellyfish.risk}. Temperatura agua (modelo): ${currentDayData.temps.water}ºC.`;
+      const windText = isClimateDown
+        ? "(Ignora el viento porque el satélite de clima está caído)"
+        : `Viento medio diurno: ${avgWind ?? '—'} nudos (rachas máximas: ${maxGust ?? '—'} nudos). Cielo: ${middaySlot?.cloudCover ?? '—'}% nublado. Calidad del agua: ${currentDayData.waterQuality?.status || 'Desconocida'}.`;
+      const extraMarine = `Medusas (heurístico): ${currentDayData.jellyfish?.risk || 'Bajo'}. Temperatura agua: ${currentDayData.temps?.water ?? '—'}ºC.`;
       
-      // Alerta de termoclina para la IA (v10.x)
       let termoclinaAlert = "";
-      const isLevante = currentDayData.hourly[0].swellDir >= 60 && currentDayData.hourly[0].swellDir <= 120;
-      if ((selectedBeach === 'malagueta' || selectedBeach === 'pedregalejo') && isLevante) {
-          termoclinaAlert = " ADVERTENCIA ADICIONAL PARA LA IA: Advierte al nadador de que puede encontrar bloques de agua fría repentinos (termoclinas) y sensación de agua 'pesada' al cruzar la zona del Morlaco debido al relieve del fondo marino.";
+      const isLevante = Number(middaySlot?.swellDir) >= 60 && Number(middaySlot?.swellDir) <= 120;
+      if ((reqBeach === 'malagueta' || reqBeach === 'pedregalejo') && isLevante) {
+        termoclinaAlert = " ADVERTENCIA ADICIONAL PARA LA IA: Advierte al nadador de que puede encontrar bloques de agua fría repentinos (termoclinas) y sensación de agua 'pesada' al cruzar la zona del Morlaco debido al relieve del fondo marino.";
       }
 
       const prompt = `Eres un experto nadador de aguas abiertas y socorrista en Málaga. 
       Analiza los siguientes datos MARINOS de ${currentDayData.dayLabel.toLowerCase()} para la playa ${currentDayData.name}:
       Puntuación media de seguridad: ${currentDayData.score}/100.
-      Olas medias: ${currentDayData.hourly[0].swellH}m. ${windText} ${extraMarine}${stormWarning}${termoclinaAlert}
-      Mejor hora para nadar: ${currentDayData.best.time}. Peor hora: ${currentDayData.worst.time}.
-      IMPORTANTE: Si la puntuación media es menor a 70 o hay rachas que superen los 12 nudos, DEBES empezar tu consejo obligatoriamente con una advertencia seria de peligro en MAYÚSCULAS.
+      Olas diurnas: media ${avgWave}m (pico ${maxWave}m). ${windText} ${extraMarine}${stormWarning}${termoclinaAlert}
+      Mejor hora para nadar: ${currentDayData.best?.time || '—'}. Peor hora: ${currentDayData.worst?.time || '—'}.
+      IMPORTANTE: Si la puntuación media es menor a 70 o las rachas máximas superan los 12 nudos, DEBES empezar tu consejo obligatoriamente con una advertencia seria de peligro en MAYÚSCULAS.
       Escribe un consejo corto y directo (máximo 3 frases) dirigido a un nadador de aguas abiertas. Usa un tono cercano.`;
 
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }]
-        })
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-         throw new Error(result.error?.message || `Error ${response.status} de la API de Google`);
+      let adviceText = null;
+      // 1. Intentar primero el proxy serverless seguro /api/lifeguard-ai (oculta la API Key en Vercel)
+      try {
+        const proxyRes = await fetch('/api/lifeguard-ai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt })
+        });
+        if (proxyRes.ok) {
+          const proxyJson = await proxyRes.json();
+          if (proxyJson?.success && proxyJson?.text) {
+            adviceText = proxyJson.text;
+          }
+        } else if (proxyRes.status !== 404) {
+          const errJson = await proxyRes.json().catch(() => ({}));
+          throw new Error(errJson?.error || `Error HTTP ${proxyRes.status} en proxy IA`);
+        }
+      } catch (proxyErr) {
+        // Si el proxy no existe aún (404 o entorno local sin API), continuar al fallback solo si hay VITE_GEMINI_API_KEY
+        if (!import.meta.env.VITE_GEMINI_API_KEY) throw proxyErr;
       }
 
-      if (result.candidates && result.candidates[0] && result.candidates[0].content) {
-        setExpertAdvice(result.candidates[0].content.parts[0].text);
-      } else {
-        throw new Error("La IA no devolvió el formato esperado.");
+      // 2. Fallback transitorio mientras VITE_GEMINI_API_KEY siga configurada en cliente
+      if (!adviceText) {
+        const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+        if (!apiKey) {
+          throw new Error("Falta configurar GEMINI_API_KEY en Vercel.");
+        }
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(result?.error?.message || `Error ${response.status} de la API de Google`);
+        }
+        adviceText = result?.candidates?.[0]?.content?.parts?.[0]?.text || null;
       }
+
+      if (!adviceText) throw new Error("La IA no devolvió el formato esperado.");
+      // Ignorar si el usuario cambió de playa o día mientras respondía
+      if (prevBeachRef.current !== reqBeach) return;
+      setExpertAdvice(adviceText);
+      setExpertAdviceIsError(false);
     } catch (err) {
-      setExpertAdvice(`Error de Google: ${err.message}`);
+      setExpertAdvice(`No se pudo consultar el Socorrista Virtual: ${err.message}`);
+      setExpertAdviceIsError(true);
     } finally {
       setIsAiLoading(false);
     }
   };
 
-  async function fetchCalibrationHistory() {
+  async function fetchCalibrationHistory(limitOverride = null) {
     setIsCalHistoryLoading(true);
     try {
-      const response = await fetch(WEBHOOK_URL);
+      const targetUrl = limitOverride
+        ? `${WEBHOOK_URL}${WEBHOOK_URL.includes('?') ? '&' : '?'}limit=${limitOverride}`
+        : WEBHOOK_URL;
+      const response = await fetch(targetUrl);
       const text = await response.text();
       const json = JSON.parse(text);
       const isArr = Array.isArray(json);
@@ -5805,8 +5875,8 @@ export default function App() {
   };
 
   useEffect(() => {
-    fetchCalibrationHistory();
-  }, [dataRefreshKey]);
+    fetchCalibrationHistory(isAdminAuthorized ? 500 : null);
+  }, [dataRefreshKey, isAdminAuthorized]);
 
   // Hito 52.1: Carga ligera en vivo de Boya 1514 + Estación Meteo Dique 4505 (incluye AirTemp real minuto a minuto)
   useEffect(() => {
@@ -6608,6 +6678,19 @@ export default function App() {
               <Loader2 size={18} className="animate-spin" />
               <span className="text-sm font-bold">El experto está evaluando la playa...</span>
             </div>
+          ) : expertAdviceIsError ? (
+            <div className="space-y-2">
+              <p className="text-amber-900 text-xs leading-relaxed font-semibold bg-amber-50 p-3.5 rounded-xl border border-amber-200">
+                ⚠️ {expertAdvice}
+              </p>
+              <button
+                type="button"
+                onClick={handleAskExpert}
+                className="w-full sm:w-auto text-xs font-bold text-blue-700 bg-white hover:bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <RefreshCw size={14} /> Reintentar consulta
+              </button>
+            </div>
           ) : (
             <div className="space-y-2">
               <p className="text-blue-900 text-sm leading-relaxed font-medium bg-white/70 p-4 rounded-xl border border-blue-100/70 shadow-sm">
@@ -6615,12 +6698,17 @@ export default function App() {
               </p>
               <button
                 type="button"
-                onClick={() => {
-                  if (expertAdvice) navigator.clipboard?.writeText(expertAdvice).catch(() => {});
+                onClick={async () => {
+                  if (!expertAdvice) return;
+                  try {
+                    await navigator.clipboard?.writeText(expertAdvice);
+                    setCopiedAdvice(true);
+                    setTimeout(() => setCopiedAdvice(false), 2000);
+                  } catch (e) {}
                 }}
                 className="w-full sm:w-auto text-xs font-bold text-blue-700 bg-white/80 hover:bg-white border border-blue-200 rounded-lg px-3 py-2 flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                <Copy size={14} /> Copiar consejo
+                <Copy size={14} /> {copiedAdvice ? '✓ ¡Consejo copiado!' : 'Copiar consejo'}
               </button>
             </div>
           )}
@@ -6933,6 +7021,7 @@ export default function App() {
               onClick={() => setIsPushModalOpen(true)}
               className="shrink-0 bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold py-2.5 px-3 md:px-4 rounded-xl transition-colors border border-blue-200 flex items-center justify-center gap-2 shadow-sm"
               title="Alertas Inteligentes Web Push a 5 Días"
+              aria-label="Alertas inteligentes a 5 días"
             >
               <BellRing size={18} className="text-blue-600 animate-pulse" />
               <span className="hidden sm:inline">Alertas 5d</span>
@@ -6943,6 +7032,7 @@ export default function App() {
               onClick={() => setIsModalOpen(true)}
               className="shrink-0 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold py-2.5 px-3 md:px-4 rounded-xl transition-colors border border-indigo-100 flex items-center justify-center gap-2"
               title="Guía Local del Mar"
+              aria-label="Guía Local del Mar"
             >
               <BookOpen size={18} />
               <span className="hidden sm:inline">Guía Local</span>
@@ -7400,7 +7490,7 @@ export default function App() {
                     </div>
                   )}
                   <div className="relative">
-                    <svg className="w-40 h-40 transform -rotate-90">
+                    <svg viewBox="0 0 160 160" className="w-40 h-40 transform -rotate-90" aria-hidden="true">
                       <circle cx="80" cy="80" r="70" stroke="currentColor" strokeWidth="14" fill="transparent" className="text-slate-100" />
                       <circle 
                         cx="80" cy="80" r="70" stroke="currentColor" strokeWidth="14" fill="transparent" 
@@ -8013,6 +8103,7 @@ export default function App() {
                         >
                           <button
                             type="button"
+                            aria-expanded={isExpanded}
                             onClick={() => {
                               setExpandedHourIdx(isExpanded ? null : idx);
                               setSelectedSpotHourIdx(idx);
@@ -9183,10 +9274,11 @@ export default function App() {
         {/* COMUNIDAD OPENWATER (HITO 53.4): Solo se pinta aquí si estamos cargando o en pestaña Comparativa; en Previsión va integrada en Bloque 3 con orden móvil prioritario */}
         {(isLoading || !currentDayData || activeTab !== 'forecast') && renderCommunityFeed("mt-8")}
         
-        {/* FOOTER LEGAL */}
-        <footer className="mt-8 border-t border-slate-200 pt-6 pb-2 text-center w-full space-y-4">
+        {/* AVISO LEGAL Y ACCESO ADMINISTRADOR */}
+        <div role="note" aria-label="Aviso legal y acceso administrador" className="mt-8 border-t border-slate-200 pt-6 pb-2 text-center w-full space-y-4">
           <div className="flex justify-center">
             <button
+              type="button"
               onClick={() => {
                 setIsAdminAuthorized(false);
                 setAdminPin('');
@@ -9207,7 +9299,7 @@ export default function App() {
               </span>
             </p>
           </div>
-        </footer>
+        </div>
 
       </div>
 
@@ -11192,8 +11284,15 @@ export default function App() {
                                     ? suggestedRecentFactor
                                     : (suggestedGlobalFactor !== null ? suggestedGlobalFactor : suggestedRecentFactor);
 
-                                  const isVerificado = totalLogsCount >= 3;
-                                  const isEnObservacion = totalLogsCount >= 1 && totalLogsCount < 3;
+                                  const persistentSecCell = calibrationMatrix7x5.matrix?.[bKey]?.[sec.secBaseKey];
+                                  const persistentSubCount = persistentSecCell
+                                    ? (sec.isFuerte ? persistentSecCell.fuerte : persistentSecCell.suave)
+                                    : null;
+                                  const showPersistentBadge = persistentSubCount !== null && persistentSubCount !== undefined && persistentSubCount > 0;
+                                  const effectiveSectorTotal = Math.max(totalLogsCount, persistentSubCount || 0);
+
+                                  const isVerificado = effectiveSectorTotal >= 3;
+                                  const isEnObservacion = effectiveSectorTotal >= 1 && effectiveSectorTotal < 3;
 
                                   const activeFactor = isCloudOverridden 
                                     ? cloudFactorVal 
@@ -11209,12 +11308,6 @@ export default function App() {
                                     devVsActiveNum = ((cuadrilateroProposedFactor - Number(activeFactor)) / Number(activeFactor)) * 100;
                                     devVsActiveText = `${devVsActiveNum >= 0 ? '+' : ''}${Math.round(devVsActiveNum)}%`;
                                   }
-
-                                  const persistentSecCell = calibrationMatrix7x5.matrix?.[bKey]?.[sec.secBaseKey];
-                                  const persistentSubCount = persistentSecCell
-                                    ? (sec.isFuerte ? persistentSecCell.fuerte : persistentSecCell.suave)
-                                    : null;
-                                  const showPersistentBadge = persistentSubCount !== null && persistentSubCount !== undefined && persistentSubCount > 0;
 
                                   return (
                                     <div key={sec.key} className="bg-white p-3 rounded-xl border border-slate-200/60 shadow-sm space-y-2.5">
@@ -11233,9 +11326,9 @@ export default function App() {
                                             type="button"
                                             onClick={() => setExpandedSectorAudit(prev => ({ ...prev, [storageKey]: !prev[storageKey] }))}
                                             className="text-[9px] font-extrabold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-2 py-0.5 rounded-full flex items-center gap-1 cursor-pointer transition-all shadow-2xs"
-                                            title="Click para ver y auditar los nados recientes cargados en este sector"
+                                            title="Click para ver y auditar los nados recientes descargados en el lote actual (hasta 500 filas en modo Admin)"
                                           >
-                                            <span>{totalLogsCount} rec. ({allSectorLogs.length} tot.)</span>
+                                            <span>{totalLogsCount} rec. ({allSectorLogs.length} lote)</span>
                                             <ChevronDown size={11} className={expandedSectorAudit && expandedSectorAudit[storageKey] ? "rotate-180 transition-transform" : "transition-transform"} />
                                           </button>
                                         </div>
@@ -11261,11 +11354,11 @@ export default function App() {
                                             </span>
                                             {isVerificado ? (
                                               <span className="text-[9px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300 px-1.5 py-0.5 rounded-full flex items-center gap-0.5 shadow-2xs">
-                                                🟢 Verificado ({totalLogsCount} nados)
+                                                🟢 Verificado ({effectiveSectorTotal} hist.{totalLogsCount > 0 ? ` · ${totalLogsCount} rec.` : ''})
                                               </span>
                                             ) : isEnObservacion ? (
                                               <span className="text-[9px] font-black bg-amber-100 text-amber-800 border border-amber-300 px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
-                                                🟡 En Observación ({totalLogsCount} nado{totalLogsCount > 1 ? 's' : ''})
+                                                🟡 En Observación ({effectiveSectorTotal} nado{effectiveSectorTotal > 1 ? 's' : ''})
                                               </span>
                                             ) : (
                                               <span className="text-[9px] font-semibold text-slate-400 italic">
