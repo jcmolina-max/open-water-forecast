@@ -1247,7 +1247,105 @@
       </div>
     </section>
 
-    <!-- SLIDE 10: DEMO EN VIVO + QR + TALLER EXPRESS -->
+    <!-- SLIDE 10: POR DENTRO DEL FORMULARIO DE REPORTES -->
+    <section class="slide" data-title="Por dentro · Así es Reportar (15 seg.)" data-notes="⏱️ 2 min · Quitar el miedo a pulsar el botón de Reportar: muchos nadadores nunca lo han abierto pensando que es complicado. Enseñar lo intuitivo que es: la app te recuerda qué preveía a tu hora, solo marcas del 1 al 5 (ni siquiera hace falta saber metros), marca en directo si coincide, y puedes avisar de medusas, agua o incluso enviar solo un mensaje rápido o hacerlo anónimo.">
+      <div class="slide-inner">
+        <div class="kicker emerald">🏆 La herramienta estrella del club</div>
+        <h2>Por dentro: <span class="gradient-text">así de fácil es enviar un reporte</span></h2>
+
+        <div class="grid-asymmetric" style="margin-top: 16px;">
+          <!-- Mockup fiel del modal real Reportar Estado de la Playa -->
+          <div class="app-mock" style="padding: 16px 18px;">
+            <div class="mock-header" style="margin-bottom: 10px;">
+              <span>🤖 Reportar Estado de la Playa</span>
+              <span class="badge blue">Hoy · La Misericordia · 19:00</span>
+            </div>
+
+            <!-- Caja Previsión app en vivo -->
+            <div style="background: rgba(15, 23, 42, 0.95); border: 1px solid rgba(129, 140, 248, 0.35); border-radius: 12px; padding: 9px 12px; margin-bottom: 10px;">
+              <div style="font-size: 0.7rem; font-weight: 800; color: #a5b4fc; margin-bottom: 6px;">🔮 Previsión app para tu hora</div>
+              <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center;">
+                <div style="background: rgba(255,255,255,0.04); border-radius: 8px; padding: 5px;">
+                  <div style="font-size: 0.62rem; color: var(--text-muted); font-weight: 700;">OLA PREVISTA</div>
+                  <div style="font-size: 0.9rem; font-weight: 900; color: #fff;">0.17m</div>
+                </div>
+                <div style="background: rgba(255,255,255,0.04); border-radius: 8px; padding: 5px;">
+                  <div style="font-size: 0.62rem; color: var(--text-muted); font-weight: 700;">RESACA</div>
+                  <div style="font-size: 0.86rem; font-weight: 900; color: #fda4af;">Nulo (1/5)</div>
+                </div>
+                <div style="background: rgba(255,255,255,0.04); border-radius: 8px; padding: 5px;">
+                  <div style="font-size: 0.62rem; color: var(--text-muted); font-weight: 700;">DERIVA</div>
+                  <div style="font-size: 0.86rem; font-weight: 900; color: #7dd3fc;">➡️ Levante</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Selectores 1-5 + Coincide -->
+            <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.35); border-radius: 10px; padding: 7px 10px;">
+                <span style="font-size: 0.8rem; font-weight: 800; color: #fde68a;">🌊 Olas (1 al 5)</span>
+                <div style="display: flex; gap: 5px;">
+                  <span style="width: 24px; height: 24px; border-radius: 50%; background: #0284c7; color: #fff; font-size: 0.75rem; font-weight: 900; display: inline-flex; align-items: center; justify-content: center;">1</span>
+                  <span style="width: 24px; height: 24px; border-radius: 50%; background: rgba(255,255,255,0.08); color: #94a3b8; font-size: 0.75rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center;">2</span>
+                  <span style="width: 24px; height: 24px; border-radius: 50%; background: rgba(255,255,255,0.08); color: #94a3b8; font-size: 0.75rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center;">3</span>
+                  <span style="width: 24px; height: 24px; border-radius: 50%; background: rgba(255,255,255,0.08); color: #94a3b8; font-size: 0.75rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center;">4</span>
+                  <span style="width: 24px; height: 24px; border-radius: 50%; background: rgba(255,255,255,0.08); color: #94a3b8; font-size: 0.75rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center;">5</span>
+                </div>
+              </div>
+
+              <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.03); border: 1px solid var(--border-soft); border-radius: 10px; padding: 7px 10px;">
+                <span style="font-size: 0.78rem; font-weight: 700;">Resaca · Deriva (⚡ Previsto)</span>
+                <span class="badge green">🎯 Coincide con previsión</span>
+              </div>
+
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span class="badge red">🪼 Medusas: Ninguna / Pocas / Muchas</span>
+                <span class="badge green">💧 Agua: Limpia / Turbia / Sucia</span>
+              </div>
+            </div>
+
+            <!-- Resumen visual antes de enviar -->
+            <div style="background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(52, 211, 153, 0.35); border-radius: 12px; padding: 9px 12px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; font-weight: 800; color: #6ee7b7; margin-bottom: 6px;">
+                <span>📋 RESUMEN DE TU REPORTE</span>
+                <span>✅ LISTO PARA ENVIAR</span>
+              </div>
+              <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; font-size: 0.72rem; text-align: center; color: #e2e8f0;">
+                <div style="background: rgba(2,6,23,0.45); border-radius: 8px; padding: 5px;"><strong>Olas 1/5</strong><br/><span style="color: #6ee7b7;">✓ Clavada</span></div>
+                <div style="background: rgba(2,6,23,0.45); border-radius: 8px; padding: 5px;"><strong>Deriva</strong><br/><span style="color: #7dd3fc;">Levante</span></div>
+                <div style="background: rgba(2,6,23,0.45); border-radius: 8px; padding: 5px;"><strong>Entorno</strong><br/><span style="color: #6ee7b7;">Limpia · 0 🪼</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <p class="lead" style="margin-bottom: 14px; font-size: 1.08rem;">
+              Muchos compañeros nunca han pulsado <strong>“Reportar”</strong> pensando que es largo o técnico. En realidad se rellena en <strong>15 segundos</strong>:
+            </p>
+            <ul class="feature-list">
+              <li>
+                <span class="bullet-icon">🔮</span>
+                <span><strong>Sin adivinar metros:</strong> te enseña arriba lo que preveía la app para tu hora y solo marcas del <strong>1 al 5</strong> cómo lo sentiste en la orilla.</span>
+              </li>
+              <li>
+                <span class="bullet-icon">🎯</span>
+                <span><strong>Validación en directo:</strong> al tocar Resaca o Deriva te confirma al instante si <strong>coincide con la previsión</strong> y te marca el sentido previsto.</span>
+              </li>
+              <li>
+                <span class="bullet-icon">🪼</span>
+                <span><strong>Medusas, agua y aviso exprés:</strong> marcas agua y medusas en 2 toques, o activas <em>“Publicar solo un mensaje/aviso”</em> si solo quieres escribir una nota rápida.</span>
+              </li>
+              <li>
+                <span class="bullet-icon">🕵️</span>
+                <span><strong>Con tu nombre o anónimo:</strong> antes de enviar ves una ficha resumen completa con tus 6 datos y listo.</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 11: DEMO EN VIVO + QR + TALLER EXPRESS -->
     <section class="slide" data-title="Demo en Vivo, Apliquindoi y QR" data-notes="⏱️ 5 min · 1) Pulsar el botón 'Abrir App en Directo' para planificar juntos el próximo nado del club en 30 segundos. 2) Recordar cómo entrar la primera vez: a través de la app del club (Apliquindoi) o escaneando el QR, y una vez abierta en Chrome/Safari añadirla a la pantalla de inicio + activar Alertas 5d (Nadador o Surf/SUP). 3) Abrir turno de sugerencias.">
       <div class="slide-inner">
         <div class="kicker emerald">🚀 Pasamos a la acción</div>
@@ -1334,7 +1432,7 @@
     </div>
     <div class="nav-controls">
       <button type="button" class="nav-btn" id="btnPrev" aria-label="Diapositiva anterior">←</button>
-      <div class="slide-counter" id="slideCounter">1 / 10</div>
+      <div class="slide-counter" id="slideCounter">1 / 11</div>
       <button type="button" class="nav-btn" id="btnNext" aria-label="Diapositiva siguiente">→</button>
     </div>
   </footer>
