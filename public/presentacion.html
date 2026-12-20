@@ -1,0 +1,1492 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenWater Tracker Málaga — Presentación del Club</title>
+  <style>
+    :root {
+      --bg-deep: #061326;
+      --bg-mid: #0b2240;
+      --bg-card: rgba(15, 34, 62, 0.78);
+      --bg-card-solid: #102542;
+      --border-soft: rgba(148, 197, 255, 0.18);
+      --border-glow: rgba(56, 189, 248, 0.45);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --cyan: #38bdf8;
+      --cyan-bright: #7dd3fc;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --indigo: #818cf8;
+      --rose: #fb7185;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 20% 15%, #0f3057 0%, #07182e 55%, #040d1a 100%);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* Fondo sutil náutico animado */
+    .ocean-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+    .ocean-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(90px);
+      opacity: 0.22;
+    }
+    .orb-1 {
+      width: 520px;
+      height: 520px;
+      background: #0284c7;
+      top: -140px;
+      right: -120px;
+    }
+    .orb-2 {
+      width: 460px;
+      height: 460px;
+      background: #0d9488;
+      bottom: -160px;
+      left: -100px;
+    }
+    .orb-3 {
+      width: 340px;
+      height: 340px;
+      background: #4f46e5;
+      top: 40%;
+      left: 45%;
+      opacity: 0.12;
+    }
+
+    /* Barra superior minimalista */
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 56px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 30;
+      background: linear-gradient(180deg, rgba(4, 13, 26, 0.85) 0%, rgba(4, 13, 26, 0) 100%);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 0.92rem;
+      letter-spacing: 0.02em;
+      color: var(--cyan-bright);
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 12px var(--emerald);
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-pill {
+      appearance: none;
+      border: 1px solid var(--border-soft);
+      background: rgba(15, 34, 62, 0.7);
+      color: var(--text-main);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      transition: all 0.2s ease;
+      backdrop-filter: blur(8px);
+    }
+    .btn-pill:hover {
+      border-color: var(--cyan);
+      background: rgba(56, 189, 248, 0.16);
+      transform: translateY(-1px);
+    }
+    .btn-pill.primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: rgba(125, 211, 252, 0.5);
+      color: #ffffff;
+    }
+    .btn-pill.primary:hover {
+      filter: brightness(1.1);
+    }
+
+    /* Escenario de diapositivas */
+    .deck {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+    }
+    .slide {
+      position: absolute;
+      inset: 56px 0 64px 0;
+      padding: 20px clamp(24px, 5vw, 72px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateX(36px) scale(0.985);
+      transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+                  visibility 0.36s;
+      overflow-y: auto;
+    }
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+      transform: translateX(0) scale(1);
+    }
+    .slide.prev {
+      transform: translateX(-36px) scale(0.985);
+    }
+
+    .slide-inner {
+      width: 100%;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    /* Tipografía */
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      padding: 6px 14px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+    .kicker.emerald { color: var(--emerald); background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.3); }
+    .kicker.amber { color: var(--amber); background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.3); }
+    .kicker.indigo { color: #a5b4fc; background: rgba(129, 140, 248, 0.14); border-color: rgba(129, 140, 248, 0.35); }
+
+    h1 {
+      font-size: clamp(2.2rem, 5vw, 4.1rem);
+      font-weight: 900;
+      line-height: 1.06;
+      letter-spacing: -0.025em;
+      margin-bottom: 18px;
+    }
+    h2 {
+      font-size: clamp(1.75rem, 3.4vw, 2.85rem);
+      font-weight: 900;
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+      margin-bottom: 14px;
+    }
+    .lead {
+      font-size: clamp(1.05rem, 1.65vw, 1.32rem);
+      line-height: 1.5;
+      color: #cbd5e1;
+      max-width: 780px;
+    }
+    .gradient-text {
+      background: linear-gradient(90deg, #7dd3fc 0%, #34d399 55%, #a5b4fc 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* Grids y tarjetas */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 22px;
+      margin-top: 24px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+      margin-top: 24px;
+    }
+    .grid-asymmetric {
+      display: grid;
+      grid-template-columns: 1.05fr 1.15fr;
+      gap: 28px;
+      align-items: center;
+      margin-top: 20px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 20px;
+      padding: 22px 24px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
+    }
+    .card.highlight {
+      border-color: var(--border-glow);
+      background: linear-gradient(155deg, rgba(14, 42, 78, 0.92), rgba(10, 26, 48, 0.88));
+    }
+    .card.emerald-border {
+      border-color: rgba(52, 211, 153, 0.38);
+      background: linear-gradient(155deg, rgba(6, 52, 46, 0.55), rgba(10, 26, 48, 0.86));
+    }
+    .card.amber-border {
+      border-color: rgba(251, 191, 36, 0.35);
+      background: linear-gradient(155deg, rgba(58, 39, 10, 0.45), rgba(10, 26, 48, 0.86));
+    }
+
+    .card-title {
+      font-size: 1.12rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .card-text {
+      font-size: 0.96rem;
+      line-height: 1.5;
+      color: #cbd5e1;
+    }
+
+    .feature-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-top: 16px;
+    }
+    .feature-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      font-size: 1.02rem;
+      line-height: 1.45;
+      color: #e2e8f0;
+    }
+    .bullet-icon {
+      flex-shrink: 0;
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    /* Mockups realistas de la app */
+    .app-mock {
+      background: #071527;
+      border: 1px solid rgba(125, 211, 252, 0.25);
+      border-radius: 22px;
+      padding: 18px 20px;
+      box-shadow: 0 22px 50px rgba(0, 0, 0, 0.42);
+    }
+    .mock-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--cyan-bright);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 800;
+    }
+    .badge.green { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.4); }
+    .badge.amber { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.4); }
+    .badge.blue { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.4); }
+    .badge.red { background: rgba(244, 63, 94, 0.18); color: #fda4af; border: 1px solid rgba(251, 113, 133, 0.4); }
+
+    .score-ring-wrap {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+    .score-ring {
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      background: conic-gradient(#10b981 0deg 317deg, rgba(148, 163, 184, 0.16) 317deg 360deg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .score-ring-inner {
+      width: 86px;
+      height: 86px;
+      border-radius: 50%;
+      background: #071527;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .score-num { font-size: 2rem; font-weight: 900; line-height: 1; color: #ffffff; }
+    .score-sub { font-size: 0.68rem; font-weight: 700; color: var(--text-muted); }
+
+    .trend-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .trend-pill {
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .trend-pill.warn {
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(251, 191, 36, 0.35);
+    }
+    .trend-time { font-size: 0.74rem; font-weight: 800; color: #a7f3d0; }
+    .trend-pill.warn .trend-time { color: #fde68a; }
+    .trend-meta { font-size: 0.74rem; color: #cbd5e1; margin-top: 4px; }
+
+    /* Telemetría 2x2 */
+    .telem-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    .telem-box {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(148, 197, 255, 0.14);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+    .telem-label { font-size: 0.68rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .telem-val { font-size: 1.55rem; font-weight: 900; margin-top: 4px; }
+    .telem-sub { font-size: 0.76rem; color: #cbd5e1; margin-top: 3px; }
+
+    /* Tabla comparativa 7 playas */
+    .beach-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    .beach-table th {
+      text-align: left;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .beach-table td {
+      padding: 9px 10px;
+      border-bottom: 1px solid rgba(148, 197, 255, 0.08);
+      font-weight: 600;
+    }
+    .beach-table tr:last-child td { border-bottom: none; }
+    .beach-table tr.best-row { background: rgba(16, 185, 129, 0.1); }
+
+    /* Notificación Push Mockup */
+    .phone-push {
+      background: linear-gradient(145deg, #13294b, #0a192f);
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      border-radius: 22px;
+      padding: 16px 18px;
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
+    }
+    .push-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.75rem;
+      color: var(--cyan-bright);
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .push-title { font-size: 1.02rem; font-weight: 900; color: #fff; margin-bottom: 6px; }
+    .push-body { font-size: 0.88rem; line-height: 1.45; color: #cbd5e1; }
+
+    /* Bucle comunitario 3 pasos */
+    .step-num {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #0284c7, #10b981);
+      color: #fff;
+      font-weight: 900;
+      font-size: 1.1rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+
+    /* QR Box final */
+    .qr-card {
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 24px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .qr-card img {
+      width: 210px;
+      height: 210px;
+      border-radius: 12px;
+      display: block;
+    }
+    .qr-url {
+      margin-top: 10px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: #0369a1;
+      word-break: break-all;
+    }
+
+    /* Controles inferiores y barra de progreso */
+    .bottombar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 64px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 30;
+      background: linear-gradient(0deg, rgba(4, 13, 26, 0.92) 0%, rgba(4, 13, 26, 0) 100%);
+    }
+    .progress-track {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: rgba(148, 163, 184, 0.15);
+      z-index: 40;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 10%;
+      background: linear-gradient(90deg, #38bdf8, #34d399);
+      transition: width 0.3s ease;
+    }
+    .nav-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .nav-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      border: 1px solid var(--border-soft);
+      background: rgba(15, 34, 62, 0.78);
+      color: #fff;
+      font-size: 1.1rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.18s ease;
+    }
+    .nav-btn:hover:not(:disabled) {
+      border-color: var(--cyan);
+      background: rgba(56, 189, 248, 0.2);
+    }
+    .nav-btn:disabled {
+      opacity: 0.3;
+      cursor: default;
+    }
+    .slide-counter {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: var(--text-muted);
+      min-width: 60px;
+      text-align: center;
+    }
+    .hint-keys {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    kbd {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 6px;
+      padding: 2px 6px;
+      font-family: inherit;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #e2e8f0;
+    }
+
+    /* Notas discretas del ponente (tecla N) */
+    .speaker-notes {
+      position: fixed;
+      left: 50%;
+      bottom: 70px;
+      transform: translateX(-50%) translateY(20px);
+      width: min(860px, calc(100% - 36px));
+      background: rgba(2, 6, 23, 0.94);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      border-radius: 16px;
+      padding: 14px 18px;
+      z-index: 45;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+    .speaker-notes.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+    .notes-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.74rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--amber);
+      margin-bottom: 6px;
+    }
+    .notes-body {
+      font-size: 0.9rem;
+      line-height: 1.48;
+      color: #f8fafc;
+    }
+
+    /* Vista general de cuadrícula (tecla G) */
+    .overview-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 13, 26, 0.95);
+      backdrop-filter: blur(12px);
+      z-index: 60;
+      display: none;
+      flex-direction: column;
+      padding: 28px 36px;
+      overflow-y: auto;
+    }
+    .overview-modal.open {
+      display: flex;
+    }
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+      max-width: 1180px;
+      width: 100%;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .overview-item {
+      background: var(--bg-card-solid);
+      border: 1px solid var(--border-soft);
+      border-radius: 16px;
+      padding: 16px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      text-align: left;
+      color: #fff;
+    }
+    .overview-item:hover, .overview-item.current {
+      border-color: var(--cyan);
+      background: rgba(56, 189, 248, 0.14);
+      transform: translateY(-2px);
+    }
+    .overview-num {
+      font-size: 0.74rem;
+      font-weight: 800;
+      color: var(--cyan);
+      margin-bottom: 6px;
+    }
+    .overview-title {
+      font-size: 0.95rem;
+      font-weight: 800;
+      line-height: 1.3;
+    }
+
+    /* Portada centrada */
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.2fr 0.85fr;
+      gap: 32px;
+      align-items: center;
+    }
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 26px;
+    }
+    .stat-chip {
+      background: rgba(15, 34, 62, 0.72);
+      border: 1px solid var(--border-soft);
+      border-radius: 16px;
+      padding: 14px 16px;
+    }
+    .stat-chip strong {
+      display: block;
+      font-size: 1.5rem;
+      font-weight: 900;
+      color: var(--cyan-bright);
+    }
+    .stat-chip span {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    @media (max-width: 900px) {
+      .hero-grid, .grid-asymmetric, .grid-2, .grid-3 {
+        grid-template-columns: 1fr;
+      }
+      .hint-keys { display: none; }
+      .slide { justify-content: flex-start; padding-top: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ocean-bg">
+    <div class="ocean-orb orb-1"></div>
+    <div class="ocean-orb orb-2"></div>
+    <div class="ocean-orb orb-3"></div>
+  </div>
+
+  <!-- Barra superior -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>OpenWater Tracker Málaga</span>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="btn-pill" id="btnOverview" title="Ver índice de diapositivas (Tecla G)">📑 Índice</button>
+      <button type="button" class="btn-pill" id="btnNotes" title="Mostrar/ocultar guion del ponente (Tecla N)">📝 Guion</button>
+      <button type="button" class="btn-pill" id="btnFullscreen" title="Pantalla completa (Tecla F)">⛶ Pantalla completa</button>
+      <a class="btn-pill primary" id="liveAppTopLink" href="/" target="_blank" rel="noopener noreferrer">🌊 Abrir App en Vivo</a>
+    </div>
+  </header>
+
+  <!-- Diapositivas -->
+  <main class="deck" id="deck">
+
+    <!-- SLIDE 1: PORTADA -->
+    <section class="slide active" data-title="Portada · Más allá de la altura de ola" data-notes="⏱️ 1 min · Bienvenida. Pregunta rápida al grupo: ¿cuántos miráis solo los metros de ola y cerráis la app? Hoy en 15 minutos vais a descubrir 5 herramientas que ya tenéis en el bolsillo y que casi nadie aprovecha.">
+      <div class="slide-inner">
+        <div class="hero-grid">
+          <div>
+            <div class="kicker">🏊‍♂️ Sesión del Club · Aguas Abiertas Málaga</div>
+            <h1>Mucho más que <span class="gradient-text">“cuántos metros de ola hay”</span></h1>
+            <p class="lead">
+              La mayoría del club ya entra a ver el mar antes de nadar, pero la app esconde herramientas de táctica, boyas reales, alertas automáticas e inteligencia colectiva que cambian por completo cómo planificamos cada entreno.
+            </p>
+            <div class="hero-stats">
+              <div class="stat-chip">
+                <strong>7 playas</strong>
+                <span>De Torremolinos al Rincón</span>
+              </div>
+              <div class="stat-chip">
+                <strong>En vivo</strong>
+                <span>Boya 1514 + Dique 4505</span>
+              </div>
+              <div class="stat-chip">
+                <strong>Calibrada</strong>
+                <span>Con reportes reales del club</span>
+              </div>
+            </div>
+            <div style="margin-top: 26px; display: flex; gap: 12px; flex-wrap: wrap;">
+              <button type="button" class="btn-pill primary" style="padding: 12px 22px; font-size: 0.95rem;" onclick="nextSlide()">Empezar presentación →</button>
+              <button type="button" class="btn-pill" style="padding: 12px 18px; font-size: 0.92rem;" onclick="toggleFullscreen()">⛶ Poner en pantalla completa</button>
+            </div>
+          </div>
+
+          <div class="app-mock">
+            <div class="mock-header">
+              <span>📍 La Misericordia · Hoy</span>
+              <span class="badge green">● Nado Seguro</span>
+            </div>
+            <div class="score-ring-wrap">
+              <div class="score-ring">
+                <div class="score-ring-inner">
+                  <span class="score-num">88</span>
+                  <span class="score-sub">/ 100</span>
+                </div>
+              </div>
+              <div>
+                <div style="font-size: 1.08rem; font-weight: 900; color: #fff;">Mar muy favorable</div>
+                <div style="font-size: 0.86rem; color: #94a3b8; margin-top: 4px; line-height: 1.4;">
+                  Olas suaves (0.16m) · Brisa floja · Agua real 16.2°C (Boya)
+                </div>
+                <div style="margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap;">
+                  <span class="badge blue">🧭 Deriva leve</span>
+                  <span class="badge green">💧 Agua limpia</span>
+                </div>
+              </div>
+            </div>
+            <div class="trend-row">
+              <div class="trend-pill">
+                <div class="trend-time">🟢 06–11h · Calmo</div>
+                <div class="trend-meta">0.15m · Terral 3kt</div>
+              </div>
+              <div class="trend-pill">
+                <div class="trend-time">🟢 12–17h · Balsa</div>
+                <div class="trend-meta">0.18m · Brisa 5kt</div>
+              </div>
+              <div class="trend-pill warn">
+                <div class="trend-time">🟡 18–21h · Rizado</div>
+                <div class="trend-meta">0.32m · Poniente 9kt</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: POR QUÉ NO ES OTRO WINDGURU -->
+    <section class="slide" data-title="¿Por qué no es otro Windguru?" data-notes="⏱️ 2 min · Explicar el problema real: los modelos globales miden a varios km de la costa. En Málaga la orientación de cada playa, el puerto y los espigones cambian radicalmente el mar en orilla. Dos días con 0.40m pueden ser un lujo o una lavadora.">
+      <div class="slide-inner">
+        <div class="kicker amber">🌊 El problema que resuelve</div>
+        <h2>¿Por qué no es “otra app genérica del tiempo”?</h2>
+        <p class="lead">
+          Los modelos globales de satélite ven el mar a kilómetros de la costa. Pero un nadador de aguas abiertas entra por la <strong>orilla real</strong> de Málaga.
+        </p>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title" style="color: var(--rose);">❌ App meteorológica genérica</div>
+            <ul class="feature-list">
+              <li>
+                <span class="bullet-icon" style="background: rgba(244,63,94,0.14); border-color: rgba(244,63,94,0.35);">📡</span>
+                <span><strong>Dato bruto de mar abierto:</strong> te da la misma altura de ola para toda la bahía, ignorando diques y espigones.</span>
+              </li>
+              <li>
+                <span class="bullet-icon" style="background: rgba(244,63,94,0.14); border-color: rgba(244,63,94,0.35);">📊</span>
+                <span><strong>Tablas llenas de tecnicismos:</strong> grados, nudos, periodos y energía sin traducir a cómo se siente nadar ahí.</span>
+              </li>
+              <li>
+                <span class="bullet-icon" style="background: rgba(244,63,94,0.14); border-color: rgba(244,63,94,0.35);">🤷</span>
+                <span><strong>Cero memoria local:</strong> no sabe qué es el Taró, el efecto embudo en Pedregalejo o las lluvias de hace 24 horas.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="card emerald-border">
+            <div class="card-title" style="color: var(--emerald);">✅ OpenWater Tracker Málaga</div>
+            <ul class="feature-list">
+              <li>
+                <span class="bullet-icon" style="background: rgba(16,185,129,0.16); border-color: rgba(52,211,153,0.4);">🎯</span>
+                <span><strong>Calibrada playa a playa y viento a viento:</strong> traduce el satélite a nuestra orilla con factores reales ajustados por sector.</span>
+              </li>
+              <li>
+                <span class="bullet-icon" style="background: rgba(16,185,129,0.16); border-color: rgba(52,211,153,0.4);">🏊</span>
+                <span><strong>Traducida al lenguaje del nadador:</strong> Score 0–100, confort de baño, deriva lateral y equipo recomendado.</span>
+              </li>
+              <li>
+                <span class="bullet-icon" style="background: rgba(16,185,129,0.16); border-color: rgba(52,211,153,0.4);">⚓</span>
+                <span><strong>Contrastada con sensores reales:</strong> cruza satélite + Boya de Puertos del Estado + reportes del propio club.</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: DIAGNÓSTICO EN 5 SEGUNDOS -->
+    <section class="slide" data-title="Lectura rápida en 5 segundos" data-notes="⏱️ 2 min · Recordar cómo sacarle partido sin ser experto: 1) Tendencia en 3 tramos arriba del todo, 2) Score + traducción en palabras llanas, 3) Desplegar cualquier hora para ver el consejo táctico y las píldoras explicativas (i).">
+      <div class="slide-inner">
+        <div class="kicker">⚡ Sin ser meteorólogo</div>
+        <h2>Entender el día completo en <span class="gradient-text">5 segundos</span></h2>
+        <p class="lead">
+          Diseñada para que tanto un nadador veterano como alguien que empieza hoy sepan al instante <strong>si entrar, a qué hora y qué esperar</strong>.
+        </p>
+
+        <div class="grid-3">
+          <div class="card highlight">
+            <div class="card-title">🧭 Tendencia en 3 tramos</div>
+            <p class="card-text">
+              De un vistazo ves cómo evoluciona el día: <strong>Mañana (06–11h)</strong>, <strong>Tarde (12–17h)</strong> y <strong>Final del día (18–21h)</strong>, con su viento dominante y puntuación media.
+            </p>
+            <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 8px;">
+              <span class="badge green">🟢 06–11h: Calmo · Score 87</span>
+              <span class="badge green">🟢 12–17h: Balsa · Score 88</span>
+              <span class="badge amber">🟡 18–21h: Algo movido · Score 72</span>
+            </div>
+          </div>
+
+          <div class="card highlight">
+            <div class="card-title">📊 Tabla horaria + Gráfica</div>
+            <p class="card-text">
+              Cada hora traduce los números a texto claro (<em>“Olas pequeñas”</em>, <em>“Brisa suave”</em>) y te marca con <strong>⭐ Mejor ventana</strong> las horas más favorables del día.
+            </p>
+            <div style="margin-top: 14px; background: rgba(2,6,23,0.5); border-radius: 12px; padding: 10px 12px; font-size: 0.82rem; border: 1px solid var(--border-soft);">
+              <strong>09:00</strong> · ☀️ 17° · <span style="color: var(--emerald); font-weight: 800;">Score 91 · Óptimo</span><br/>
+              <span style="color: var(--text-muted);">0.14m (Mar espejo) · 3 kts Terral</span>
+            </div>
+          </div>
+
+          <div class="card highlight">
+            <div class="card-title">ℹ️ Píldoras explicativas</div>
+            <p class="card-text">
+              ¿No sabes qué significa <em>Periodo (Tp)</em>, <em>Energía en kJ</em> o <em>Termoclina</em>? Cada tarjeta incluye su explicación en lenguaje sencillo y un botón <strong>Guía Local</strong>.
+            </p>
+            <div style="margin-top: 14px; background: rgba(56,189,248,0.1); border-radius: 12px; padding: 10px 12px; font-size: 0.82rem; border: 1px solid rgba(56,189,248,0.28); color: #e0f2fe;">
+              💡 <strong>Ejemplo:</strong> Al pulsar una hora ves el consejo directo: <em>“Empieza nadando hacia Fuengirola para volver a favor”.</em>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: HERRAMIENTA #1 VISOR NAUTICO -->
+    <section class="slide" data-title="Herramienta #1 · Visor Náutico y Táctica" data-notes="⏱️ 2 min · Primera gran herramienta poco usada: mucha gente no toca el deslizador de horas del Visor Náutico. Enseñar cómo ver la dirección real de ola y viento sobre el mapa de la playa, la estrategia de ida y vuelta por deriva litoral y cuánta luz solar útil queda.">
+      <div class="slide-inner">
+        <div class="kicker">🛠️ Herramienta #1</div>
+        <h2>🧭 Visor Náutico y <span class="gradient-text">Táctica de Ida y Vuelta</span></h2>
+
+        <div class="grid-asymmetric">
+          <div>
+            <p class="lead" style="margin-bottom: 18px;">
+              No hace falta imaginarse de dónde vienen los grados: lo ves dibujado sobre tu propia playa hora a hora.
+            </p>
+            <ul class="feature-list">
+              <li>
+                <span class="bullet-icon">🎚️</span>
+                <span><strong>Deslizador horario (06:00 a 21:00):</strong> mueve la hora y observa cómo giran el viento y el oleaje a lo largo del día.</span>
+              </li>
+              <li>
+                <span class="bullet-icon">➡️</span>
+                <span><strong>Estrategia de Deriva Litoral:</strong> calcula hacia dónde empuja la corriente y te indica <strong>hacia qué lado salir en contra</strong> para volver cómodo a favor.</span>
+              </li>
+              <li>
+                <span class="bullet-icon">☀️</span>
+                <span><strong>Luz Solar Útil:</strong> hora exacta de amanecer, ocaso y crepúsculo civil para no quedarte sin luz en el agua.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="app-mock">
+            <div class="mock-header">
+              <span>🧭 Visor Náutico · La Misericordia</span>
+              <span class="badge green">Balsa / Mar Espejo</span>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px;">
+              <div class="telem-box" style="padding: 10px;">
+                <div class="telem-label">Viento</div>
+                <div style="font-size: 1.05rem; font-weight: 900; margin-top: 2px;">3.0 kt</div>
+                <div style="font-size: 0.72rem; color: var(--emerald);">308° Terral</div>
+              </div>
+              <div class="telem-box" style="padding: 10px;">
+                <div class="telem-label">Oleaje</div>
+                <div style="font-size: 1.05rem; font-weight: 900; margin-top: 2px;">0.08m</div>
+                <div style="font-size: 0.72rem; color: var(--cyan-bright);">3.4s · Mar</div>
+              </div>
+              <div class="telem-box" style="padding: 10px;">
+                <div class="telem-label">Deriva</div>
+                <div style="font-size: 1.05rem; font-weight: 900; margin-top: 2px;">0.2 kt</div>
+                <div style="font-size: 0.72rem; color: #a5b4fc;">Hacia Poniente</div>
+              </div>
+            </div>
+            <div style="background: rgba(99, 102, 241, 0.16); border: 1px solid rgba(129, 140, 248, 0.35); border-radius: 12px; padding: 11px 13px; font-size: 0.84rem; margin-bottom: 12px;">
+              💡 <strong>Estrategia de Nado (Ida ↔ Vuelta):</strong><br/>
+              <span style="color: #e2e8f0;">Empieza nadando hacia <strong>Levante / El Rincón (en contra)</strong> a la ida para volver a favor hacia Fuengirola.</span>
+            </div>
+            <!-- Esquema SVG náutico limpio -->
+            <svg viewBox="0 0 420 150" style="width: 100%; height: auto; border-radius: 12px; background: linear-gradient(115deg, #2a241c 0%, #3a3123 36%, #0c4a6e 38%, #072947 100%); border: 1px solid rgba(148,197,255,0.2);">
+              <line x1="168" y1="8" x2="128" y2="142" stroke="#fbbf24" stroke-width="3" stroke-dasharray="8 6" />
+              <circle cx="148" cy="75" r="46" fill="none" stroke="rgba(255,255,255,0.22)" stroke-dasharray="4 4" />
+              <circle cx="148" cy="75" r="24" fill="none" stroke="rgba(255,255,255,0.18)" stroke-dasharray="3 3" />
+              <!-- Flecha viento -->
+              <line x1="110" y1="48" x2="188" y2="100" stroke="#38bdf8" stroke-width="4" stroke-linecap="round" />
+              <polygon points="196,105 182,104 189,93" fill="#38bdf8" />
+              <!-- Flecha ola -->
+              <line x1="164" y1="122" x2="139" y2="34" stroke="#818cf8" stroke-width="3.5" stroke-dasharray="6 4" stroke-linecap="round" />
+              <polygon points="136,25 146,35 133,38" fill="#818cf8" />
+              <!-- Orilla -->
+              <circle cx="148" cy="75" r="7" fill="#fff" stroke="#38bdf8" stroke-width="3" />
+              <text x="16" y="26" fill="#fde68a" font-size="11" font-weight="800">PLAYA / ARENA</text>
+              <text x="242" y="28" fill="#7dd3fc" font-size="11" font-weight="800">MAR ABIERTO</text>
+              <text x="230" y="62" fill="#e2e8f0" font-size="11" font-weight="700">☀️ Amanecer: 08:21h</text>
+              <text x="230" y="84" fill="#e2e8f0" font-size="11" font-weight="700">🌇 Ocaso: 18:02h</text>
+              <text x="230" y="106" fill="#34d399" font-size="11" font-weight="800">⏱️ Luz útil restante</text>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: HERRAMIENTA #2 TELEMETRIA EN VIVO + WEBCAMS + NEOPRENO -->
+    <section class="slide" data-title="Herramienta #2 · Boya en Vivo, Webcams y Neopreno" data-notes="⏱️ 2 min · Destacar que aquí NO hay estimaciones: son sensores reales de Puertos del Estado (Boya 1514 y Dique de Levante 4505) y el botón 'Boya vs Previsiones' para auditar modelos (ECMWF vs GFS). Además: recomendación automática de neopreno según temperatura real del agua + webcams en vivo antes de salir de casa.">
+      <div class="slide-inner">
+        <div class="kicker emerald">🛠️ Herramienta #2</div>
+        <h2>⚓ Sensores reales en vivo, <span class="gradient-text">Webcams y Neopreno</span></h2>
+
+        <div class="grid-asymmetric">
+          <div class="app-mock">
+            <div class="mock-header">
+              <span>📡 Telemetría Puertos del Estado</span>
+              <span class="badge green">● EN VIVO</span>
+            </div>
+            <div class="telem-grid">
+              <div class="telem-box">
+                <div class="telem-label">Altura Boya 1514</div>
+                <div class="telem-val" style="color: var(--cyan-bright);">0.16m</div>
+                <div class="telem-sub">Orilla est.: <strong>0.04m</strong></div>
+              </div>
+              <div class="telem-box">
+                <div class="telem-label">Periodo / Dir.</div>
+                <div class="telem-val" style="color: #a5b4fc;">6.6s</div>
+                <div class="telem-sub">SE (131°)</div>
+              </div>
+              <div class="telem-box">
+                <div class="telem-label">💧 Agua Real vs Sat.</div>
+                <div class="telem-val" style="color: var(--emerald);">16.2°C</div>
+                <div class="telem-sub">Satélite: 15.6°C</div>
+              </div>
+              <div class="telem-box">
+                <div class="telem-label">🌡️ Aire Real</div>
+                <div class="telem-val" style="color: var(--amber);">15.9°C</div>
+                <div class="telem-sub">Prev. día: 18°C</div>
+              </div>
+            </div>
+            <div class="telem-box" style="margin-top: 12px; display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <div class="telem-label">Viento Real · Dique Levante (Meteo 4505)</div>
+                <div style="font-size: 1rem; font-weight: 900; color: #7dd3fc; margin-top: 2px;">5.8 kts (3 m/s) · O (249°)</div>
+              </div>
+              <span class="badge blue">Boya vs Prev.</span>
+            </div>
+          </div>
+
+          <div>
+            <ul class="feature-list">
+              <li>
+                <span class="bullet-icon">⚓</span>
+                <span><strong>Boya 1514 + Dique de Levante 4505:</strong> contraste instantáneo entre lo que predijo el satélite y lo que mide el mar ahora mismo.</span>
+              </li>
+              <li>
+                <span class="bullet-icon">🤿</span>
+                <span><strong>Neopreno &amp; Equipamiento automático:</strong> calcula qué grosor necesitas (<em>bañador, 2mm, 3/2mm, 4/3mm, gorro de neopreno</em>) usando la <strong>temperatura real del agua</strong> y alerta de posible <strong>termoclina</strong>.</span>
+              </li>
+              <li>
+                <span class="bullet-icon">📹</span>
+                <span><strong>Webcams en directo integradas:</strong> echa un vistazo visual a La Misericordia, La Malagueta o El Bajondillo antes de coger el coche.</span>
+              </li>
+              <li>
+                <span class="bullet-icon">🌊</span>
+                <span><strong>Mareas (Pleamar y Bajamar):</strong> estado actual (subiendo/bajando) y horas exactas del día.</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: HERRAMIENTA #3 7 PLAYAS INDIVIDUALIZADAS -->
+    <section class="slide" data-title="Herramienta #3 · 7 Playas, 7 Comportamientos" data-notes="⏱️ 2 min · Gran truco para días de viento: antes de anular un entreno, cambiar de playa en el desplegable superior. Cada playa tiene su propia orientación, factores calibrados y reglas locales (Efecto Escudo en Malagueta/Pedregalejo con Poniente, Efecto Embudo en Pedregalejo con Levante).">
+      <div class="slide-inner">
+        <div class="kicker">🛠️ Herramienta #3</div>
+        <h2>🏖️ 7 playas, <span class="gradient-text">7 comportamientos distintos</span></h2>
+        <p class="lead">
+          Un mal día en La Misericordia puede ser un baño perfecto a 10 minutos en coche. En el desplegable superior cambias de playa en 1 clic y la app adapta toda su física a esa costa.
+        </p>
+
+        <div class="grid-asymmetric" style="margin-top: 20px;">
+          <div class="app-mock">
+            <div class="mock-header">
+              <span>📍 Selector de Playas de la Bahía</span>
+              <span class="badge blue">7 Playas</span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 7px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border-radius: 12px; background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.42);">
+                <span style="font-weight: 800; font-size: 0.9rem; color: #fff;">📍 La Misericordia</span>
+                <span class="badge green">✓ Calibrada</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(148, 197, 255, 0.12);">
+                <span style="font-weight: 700; font-size: 0.88rem;">La Malagueta</span>
+                <span class="badge blue">🛡️ Escudo Poniente</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(148, 197, 255, 0.12);">
+                <span style="font-weight: 700; font-size: 0.88rem;">Pedregalejo</span>
+                <span class="badge amber">🌀 Aviso Embudo</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(148, 197, 255, 0.12);">
+                <span style="font-weight: 700; font-size: 0.88rem;">La Cala del Moral</span>
+                <span class="badge blue">Costa Este</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(148, 197, 255, 0.12);">
+                <span style="font-weight: 700; font-size: 0.88rem;">Rincón de la Victoria</span>
+                <span class="badge blue">Costa Este</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(148, 197, 255, 0.12);">
+                <span style="font-weight: 700; font-size: 0.88rem;">Los Álamos (Torremolinos)</span>
+                <span class="badge blue">Costa Oeste</span>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(148, 197, 255, 0.12);">
+                <span style="font-weight: 700; font-size: 0.88rem;">El Bajondillo (Torremolinos)</span>
+                <span class="badge blue">Costa Oeste</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">🧠 Inteligencia específica de cada costa</div>
+            <ul class="feature-list">
+              <li>
+                <span class="bullet-icon">🛡️</span>
+                <span><strong>Efecto Escudo:</strong> detecta cuándo el puerto protege a La Malagueta y Pedregalejo del Poniente.</span>
+              </li>
+              <li>
+                <span class="bullet-icon">🌀</span>
+                <span><strong>Efecto Embudo en Pedregalejo:</strong> avisa cuando el Levante entre espigones genera corriente fuerte hacia Fuengirola.</span>
+              </li>
+              <li>
+                <span class="bullet-icon">🧭</span>
+                <span><strong>Geometría y calibración propia:</strong> cada playa tiene su eje de costa exacto, sus 5 sectores de viento y su insignia de nivel de calibración.</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 7: HERRAMIENTA #4 ALERTAS INTELIGENTES A 5 DIAS -->
+    <section class="slide" data-title="Herramienta #4 · Alertas Inteligentes a 5 Días" data-notes="⏱️ 2 min · Posiblemente la herramienta más cómoda y menos usada: Alertas 5d (Web Push). Te llegan al móvil cuando se abre una buena ventana de nado según TU perfil (Nadador Aguas Abiertas o Surf/SUP) y TU playa favorita. No hay que acordarse de mirar la app.">
+      <div class="slide-inner">
+        <div class="kicker indigo">🛠️ Herramienta #4</div>
+        <h2>🔔 Alertas Inteligentes a 5 Días: <span class="gradient-text">que la app te avise a ti</span></h2>
+
+        <div class="grid-asymmetric">
+          <div>
+            <p class="lead" style="margin-bottom: 18px;">
+              No hace falta acordarte de mirar previsiones cada noche. Configuras tus preferencias en 20 segundos y recibes un aviso directo en el móvil cuando merece la pena ir al mar.
+            </p>
+            <ul class="feature-list">
+              <li>
+                <span class="bullet-icon">🎯</span>
+                <span><strong>A tu medida:</strong> eliges tu playa favorita (o todas) y tu perfil: <strong>🏊‍♂️ Nadador Aguas Abiertas</strong> (mar en calma) o <strong>🏄‍♂️ Surf / SUP / Tablón</strong> (días con olas).</span>
+              </li>
+              <li>
+                <span class="bullet-icon">📅</span>
+                <span><strong>Horizonte a 5 días:</strong> analiza los próximos días y te avisa si mañana o el fin de semana se abre una ventana ideal.</span>
+              </li>
+              <li>
+                <span class="bullet-icon">📱</span>
+                <span><strong>Un toque y directo al plan:</strong> al pulsar la notificación se abre directamente el resumen de mejores oportunidades de la semana.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 16px;">
+            <div class="phone-push">
+              <div class="push-top">
+                <span>🌊 OPENWATER TRACKER MÁLAGA</span>
+                <span>20:00h</span>
+              </div>
+              <div class="push-title">🟢 ¡Ventana Top detectada en La Misericordia!</div>
+              <div class="push-body">
+                Mañana sábado <strong>08:00–12:00h</strong>: Score <strong>92/100</strong> · Mar espejo (0.12m) · Terral suave 4kt · Agua 16.5°C. Toca para ver los próximos 5 días.
+              </div>
+            </div>
+
+            <div class="card" style="padding: 16px 20px;">
+              <div style="font-size: 0.88rem; font-weight: 800; color: var(--cyan-bright); margin-bottom: 8px;">¿Cómo se activa? (Lo hacemos al final juntos)</div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <span class="badge blue">1. Botón “Alertas 5d” arriba</span>
+                <span class="badge blue">2. Playa + Nadador / Surf</span>
+                <span class="badge green">3. Activar y probar aviso</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: HERRAMIENTA #5 SOCORRISTA IA + GUIA LOCAL + ENTORNO -->
+    <section class="slide" data-title="Herramienta #5 · Socorrista IA y Alertas Locales" data-notes="⏱️ 2 min · Dos recursos muy útiles para nadadores menos técnicos y para seguridad: el Socorrista Virtual IA (te resume el día en 3 frases llanas) y todo el bloque de seguridad local (calidad del agua 48h tras lluvias, medusas, Taró, Falsa Calma).">
+      <div class="slide-inner">
+        <div class="kicker amber">🛠️ Herramienta #5</div>
+        <h2>🤖 Socorrista Virtual IA y <span class="gradient-text">Seguridad Local de Málaga</span></h2>
+
+        <div class="grid-2">
+          <div class="card highlight">
+            <div class="card-title">🤖 Socorrista Virtual (IA)</div>
+            <p class="card-text">
+              Si no quieres analizar gráficas, pulsa <strong>“Consultar previsión”</strong>: analiza las medias reales del horario de baño, las rachas máximas y las alertas activas, y te da un resumen directo en español listo incluso para <strong>copiar y pegar en WhatsApp</strong>.
+            </p>
+            <div style="margin-top: 16px; background: rgba(2,6,23,0.58); border: 1px solid rgba(56,189,248,0.28); border-radius: 14px; padding: 14px; font-size: 0.88rem; line-height: 1.5; color: #e0f2fe;">
+              <em>“Mañana ideal hasta las 13:00h con ola suave y viento flojo. Entra por La Misericordia con neopreno 3/2mm y sal primero hacia El Rincón para aprovechar la vuelta. A partir de las 17:00h sube el Poniente.”</em>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">🛡️ Alertas que solo conoce quien nada aquí</div>
+            <ul class="feature-list">
+              <li>
+                <span class="bullet-icon">🦠</span>
+                <span><strong>Calidad del agua (Memoria 48h):</strong> recuerda lluvias fuertes de las últimas 48h por posible arrastre fluvial o aliviaderos.</span>
+              </li>
+              <li>
+                <span class="bullet-icon">🪼</span>
+                <span><strong>Medusas + enlace directo a Oceanaria:</strong> combina algoritmo de vientos de mar con reportes reales del club.</span>
+              </li>
+              <li>
+                <span class="bullet-icon">🌫️</span>
+                <span><strong>Taró, Falsa Calma y Tormentas (CAPE):</strong> detecta niebla costera, mar de fondo engañoso y riesgo eléctrico estival.</span>
+              </li>
+              <li>
+                <span class="bullet-icon">📖</span>
+                <span><strong>Guía Local del Mar:</strong> glosario claro dentro de la app para entender todos los fenómenos de la bahía.</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 9: EL SECRETO DEL CLUB (INTELIGENCIA COLECTIVA) -->
+    <section class="slide" data-title="El Secreto · La App Aprende del Club" data-notes="⏱️ 3 min · Este es el corazón emocional de la charla. Explicar que 15 segundos al salir del agua hacen dos cosas: ayudan al compañero que viene detrás (medusas, agua limpia, deriva) Y calibran los factores de la app para que sea cada mes más exacta.">
+      <div class="slide-inner">
+        <div class="kicker emerald">🤝 Lo que nos hace únicos</div>
+        <h2>El secreto del club: <span class="gradient-text">la app aprende de nosotros</span></h2>
+        <p class="lead">
+          Ninguna empresa meteorológica tiene ojos en la orilla cada mañana. <strong>Nosotros sí.</strong> Dedicar 15 segundos al salir del agua multiplica la precisión para todo el club.
+        </p>
+
+        <div class="grid-3">
+          <div class="card">
+            <div class="step-num">1</div>
+            <div class="card-title">Sales del agua y reportas</div>
+            <p class="card-text">
+              En <strong>15 segundos</strong> marcas altura de ola real (escala 1–5), si había medusas, agua limpia o turbia y hacia dónde tiraba la corriente.
+            </p>
+          </div>
+
+          <div class="card emerald-border">
+            <div class="step-num">2</div>
+            <div class="card-title">Ayudas al siguiente grupo</div>
+            <p class="card-text">
+              Tu reporte aparece al instante en el muro <strong>“Comunidad OpenWater”</strong> para quien va a nadar 1 hora después que tú.
+            </p>
+          </div>
+
+          <div class="card highlight">
+            <div class="step-num">3</div>
+            <div class="card-title">Calibras el motor real</div>
+            <p class="card-text">
+              La app compara tu percepción con el satélite y la boya de esa hora, ajustando la precisión de cada playa y cada viento mes a mes.
+            </p>
+          </div>
+        </div>
+
+        <div class="app-mock" style="margin-top: 20px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;">
+          <div style="font-size: 0.92rem; line-height: 1.45;">
+            <span class="badge green" style="margin-right: 8px;">🏊 Reporte Real del Club</span>
+            <strong>La Misericordia · 10:00h</strong> — <em>“Mar plato, agua cristalina, cero medusas, deriva muy suave hacia el puerto. ¡Un lujo hoy!”</em>
+          </div>
+          <span class="badge blue">✅ 100% gratis y sin registro</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 10: DEMO EN VIVO + QR + TALLER EXPRESS -->
+    <section class="slide" data-title="Demo en Vivo, Apliquindoi y QR" data-notes="⏱️ 5 min · 1) Pulsar el botón 'Abrir App en Directo' para planificar juntos el próximo nado del club en 30 segundos. 2) Recordar cómo entrar la primera vez: a través de la app del club (Apliquindoi) o escaneando el QR, y una vez abierta en Chrome/Safari añadirla a la pantalla de inicio + activar Alertas 5d (Nadador o Surf/SUP). 3) Abrir turno de sugerencias.">
+      <div class="slide-inner">
+        <div class="kicker emerald">🚀 Pasamos a la acción</div>
+        <h2>Demo en directo y <span class="gradient-text">llévatela lista en tu móvil</span></h2>
+
+        <div class="grid-asymmetric" style="margin-top: 16px;">
+          <div style="display: flex; flex-direction: column; gap: 12px;">
+            <div class="card" style="padding: 16px 20px; border-color: rgba(129, 140, 248, 0.38);">
+              <div class="card-title" style="margin-bottom: 5px;">🏛️ 1. Accede desde Apliquindoi (App del Club)</div>
+              <p class="card-text" style="font-size: 0.92rem;">
+                Entra en la app de previsiones directamente desde <strong>Apliquindoi</strong> <em>(o escaneando el QR)</em> para abrirla en el navegador de tu móvil.
+              </p>
+            </div>
+
+            <div class="card highlight" style="padding: 16px 20px;">
+              <div class="card-title" style="margin-bottom: 5px;">📲 2. Una vez en tu navegador, instálala en inicio</div>
+              <p class="card-text" style="font-size: 0.92rem;">
+                <strong>Android (Chrome):</strong> menú ⋮ → <em>“Añadir a pantalla de inicio”</em>.<br/>
+                <strong>iPhone (Safari):</strong> botón Compartir ⬆️ → <em>“Añadir a pantalla de inicio”</em>.
+              </p>
+            </div>
+
+            <div class="card emerald-border" style="padding: 16px 20px;">
+              <div class="card-title" style="margin-bottom: 5px;">🔔 3. Activa las Alertas a 5 Días (20 seg.)</div>
+              <p class="card-text" style="font-size: 0.92rem;">
+                Pulsa arriba en <strong>“Alertas 5d”</strong>, elige tu playa favorita y tu perfil (<strong>Nadador</strong> o <strong>Surf / SUP</strong>) y activa las notificaciones.
+              </p>
+            </div>
+
+            <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-top: 2px;">
+              <a class="btn-pill primary" id="liveAppFinalLink" href="/" target="_blank" rel="noopener noreferrer" style="padding: 13px 22px; font-size: 0.96rem;">
+                🌊 Abrir App en Directo (Planificar próximo nado) →
+              </a>
+            </div>
+            <p style="font-size: 0.88rem; color: var(--text-muted); margin-top: 0;">
+              💬 <strong>Esta app está hecha por y para el club:</strong> ¿qué playa, dato o aviso echáis en falta?
+            </p>
+          </div>
+
+          <div class="qr-card">
+            <div style="font-size: 0.85rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.08em; color: #0284c7; margin-bottom: 10px;">
+              Escanea con tu cámara
+            </div>
+            <img id="qrImage" alt="Código QR de OpenWater Tracker Málaga" />
+            <div class="qr-url" id="qrUrlText">https://open-water-forecast.vercel.app</div>
+            <div style="font-size: 0.78rem; color: #475569; margin-top: 6px; font-weight: 600;">
+              Sin descargas de tienda · Sin registro · 100% gratis
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Notas discretas del ponente (ocultas por defecto, activar con N o botón Guion) -->
+  <aside class="speaker-notes" id="speakerNotes" aria-live="polite">
+    <div class="notes-head">
+      <span>📝 Guion del Ponente (solo visible si activas tecla N)</span>
+      <button type="button" class="btn-pill" style="padding: 2px 9px; font-size: 0.72rem;" onclick="toggleNotes()">Cerrar ✕</button>
+    </div>
+    <div class="notes-body" id="speakerNotesText"></div>
+  </aside>
+
+  <!-- Modal Índice / Cuadrícula (Tecla G) -->
+  <div class="overview-modal" id="overviewModal">
+    <div style="display: flex; justify-content: space-between; align-items: center; max-width: 1180px; width: 100%; margin: 0 auto;">
+      <div>
+        <div class="kicker" style="margin-bottom: 6px;">📑 Mapa de la presentación</div>
+        <h2 style="font-size: 1.6rem; margin-bottom: 0;">Salta directamente a cualquier diapositiva</h2>
+      </div>
+      <button type="button" class="btn-pill" onclick="toggleOverview()" style="padding: 10px 16px;">Cerrar (Esc) ✕</button>
+    </div>
+    <div class="overview-grid" id="overviewGrid"></div>
+  </div>
+
+  <!-- Barra inferior -->
+  <footer class="bottombar">
+    <div class="hint-keys">
+      <span><kbd>←</kbd> <kbd>→</kbd> Pasar</span>
+      <span><kbd>F</kbd> Pantalla completa</span>
+      <span><kbd>G</kbd> Índice</span>
+      <span><kbd>N</kbd> Guion</span>
+    </div>
+    <div class="nav-controls">
+      <button type="button" class="nav-btn" id="btnPrev" aria-label="Diapositiva anterior">←</button>
+      <div class="slide-counter" id="slideCounter">1 / 10</div>
+      <button type="button" class="nav-btn" id="btnNext" aria-label="Diapositiva siguiente">→</button>
+    </div>
+  </footer>
+  <div class="progress-track">
+    <div class="progress-fill" id="progressFill"></div>
+  </div>
+
+  <script>
+    (function () {
+      const PRODUCTION_URL = 'https://open-water-forecast.vercel.app';
+      const isWebHosted = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+      const appUrl = isWebHosted ? window.location.origin : PRODUCTION_URL;
+
+      // Enlaces en vivo y QR dinámico (si lo abres en local para ensayar apunta a la web oficial; en Vercel apunta a su propio dominio)
+      const topLink = document.getElementById('liveAppTopLink');
+      const finalLink = document.getElementById('liveAppFinalLink');
+      const qrImg = document.getElementById('qrImage');
+      const qrText = document.getElementById('qrUrlText');
+
+      topLink.href = appUrl;
+      finalLink.href = appUrl;
+      qrText.textContent = PRODUCTION_URL;
+      qrImg.src = 'https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&color=061326&bgcolor=ffffff&data=' + encodeURIComponent(PRODUCTION_URL);
+
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const total = slides.length;
+      let current = 0;
+
+      const btnPrev = document.getElementById('btnPrev');
+      const btnNext = document.getElementById('btnNext');
+      const counter = document.getElementById('slideCounter');
+      const progressFill = document.getElementById('progressFill');
+      const notesPanel = document.getElementById('speakerNotes');
+      const notesText = document.getElementById('speakerNotesText');
+      const overviewModal = document.getElementById('overviewModal');
+      const overviewGrid = document.getElementById('overviewGrid');
+
+      function buildOverview() {
+        overviewGrid.innerHTML = '';
+        slides.forEach((s, i) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'overview-item' + (i === current ? ' current' : '');
+          btn.innerHTML =
+            '<div class="overview-num">Diapositiva ' + (i + 1) + ' / ' + total + '</div>' +
+            '<div class="overview-title">' + (s.dataset.title || ('Slide ' + (i + 1))) + '</div>';
+          btn.addEventListener('click', () => {
+            goToSlide(i);
+            toggleOverview(false);
+          });
+          overviewGrid.appendChild(btn);
+        });
+      }
+
+      function render() {
+        slides.forEach((s, i) => {
+          s.classList.remove('active', 'prev');
+          if (i === current) s.classList.add('active');
+          else if (i < current) s.classList.add('prev');
+        });
+        counter.textContent = (current + 1) + ' / ' + total;
+        progressFill.style.width = (((current + 1) / total) * 100) + '%';
+        btnPrev.disabled = current === 0;
+        btnNext.disabled = current === total - 1;
+        notesText.textContent = slides[current].dataset.notes || '';
+        try { history.replaceState(null, '', '#slide-' + (current + 1)); } catch (e) {}
+        if (overviewModal.classList.contains('open')) buildOverview();
+      }
+
+      function goToSlide(idx) {
+        current = Math.max(0, Math.min(total - 1, idx));
+        render();
+      }
+
+      window.nextSlide = function () { if (current < total - 1) goToSlide(current + 1); };
+      window.prevSlide = function () { if (current > 0) goToSlide(current - 1); };
+
+      window.toggleNotes = function (force) {
+        const nextState = typeof force === 'boolean' ? force : !notesPanel.classList.contains('open');
+        notesPanel.classList.toggle('open', nextState);
+      };
+
+      window.toggleOverview = function (force) {
+        const nextState = typeof force === 'boolean' ? force : !overviewModal.classList.contains('open');
+        overviewModal.classList.toggle('open', nextState);
+        if (nextState) buildOverview();
+      };
+
+      window.toggleFullscreen = function () {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      };
+
+      btnPrev.addEventListener('click', window.prevSlide);
+      btnNext.addEventListener('click', window.nextSlide);
+      document.getElementById('btnNotes').addEventListener('click', () => window.toggleNotes());
+      document.getElementById('btnOverview').addEventListener('click', () => window.toggleOverview());
+      document.getElementById('btnFullscreen').addEventListener('click', () => window.toggleFullscreen());
+
+      // Teclado (flechas, espacio, mando pasador PageUp/PageDown, F, N, G, Esc)
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (overviewModal.classList.contains('open')) { window.toggleOverview(false); return; }
+          if (notesPanel.classList.contains('open')) { window.toggleNotes(false); return; }
+          return;
+        }
+        if (overviewModal.classList.contains('open')) return;
+
+        if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+          e.preventDefault();
+          window.nextSlide();
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+          e.preventDefault();
+          window.prevSlide();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          goToSlide(0);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          goToSlide(total - 1);
+        } else if (e.key.toLowerCase() === 'f') {
+          window.toggleFullscreen();
+        } else if (e.key.toLowerCase() === 'n') {
+          window.toggleNotes();
+        } else if (e.key.toLowerCase() === 'g') {
+          window.toggleOverview();
+        }
+      });
+
+      // Soporte táctil (swipe en tablet o móvil)
+      let touchStartX = 0;
+      window.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
+      window.addEventListener('touchend', (e) => {
+        const diff = e.changedTouches[0].screenX - touchStartX;
+        if (Math.abs(diff) > 50) {
+          if (diff < 0) window.nextSlide();
+          else window.prevSlide();
+        }
+      }, { passive: true });
+
+      // Recuperar slide si viene en el hash (#slide-4)
+      const hashMatch = window.location.hash.match(/^#slide-(\d+)$/);
+      if (hashMatch) {
+        const n = parseInt(hashMatch[1], 10);
+        if (n >= 1 && n <= total) current = n - 1;
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>
