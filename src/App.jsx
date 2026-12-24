@@ -45,11 +45,11 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.12 - Comparador Instantáneo de Mejor Playa por Tramos en Tendencia)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.12 - Comparador Real 7 Playas por Tramos en Tendencia)
 const APP_BUILD_INFO = {
   version: "v9.4.53-12",
   hito: "HITO_53_12",
-  nombreHito: "Comparador Instantáneo de Mejor Playa por Tramos en Tendencia",
+  nombreHito: "Comparador Real 7 Playas por Tramos (Batch Open-Meteo)",
   rama: "MEJORAS",
   fechaBuild: "2026-12-24"
 };
@@ -3130,6 +3130,8 @@ export default function App() {
   const [expandedHourIdx, setExpandedHourIdx] = useState(null);
   const [activeInfoTip, setActiveInfoTip] = useState(null); // Hito 53.1: 'orientacion' | 'energia' | 'deriva' | null
   const [viewMode, setViewMode] = useState('table'); // 'table' | 'chart'
+  const [bayBatchData, setBayBatchData] = useState(null); // Hito 53.12: Batch Open-Meteo real de las 7 playas en segundo plano
+  const [isBayBatchLoading, setIsBayBatchLoading] = useState(false);
 
   // HITO 53.1: Helpers de Traducción Simultánea (mantienen 100% de los datos técnicos + etiqueta humana clara)
   const getWaveHumanLabel = (swellH) => {
@@ -4119,14 +4121,21 @@ export default function App() {
     };
   }
 
-  // Comparador Instantáneo de Mejor Playa por Tramos (Hito 53.12 - Opción 1 + A: 0 peticiones extra, 100% motor local)
-  function getBayBestBeachesByTramo(hourlyData) {
-    if (!hourlyData || hourlyData.length === 0) return null;
+  // Comparador Real de Mejor Playa por Tramos (Hito 53.12 - Opción 1 + B: Batch Open-Meteo real de las 7 coordenadas GPS)
+  function getBayBestBeachesByTramo(dayData) {
+    if (!dayData || !Array.isArray(dayData.hourly) || dayData.hourly.length === 0) return null;
+    if (!bayBatchData || !bayBatchData.marineByBeach) return null;
 
+    const targetIso = dayData.isoDate;
+    if (!targetIso) return null;
     const parseHourNum = (hStr) => parseInt(String(hStr || '00:00').split(':')[0], 10);
 
     const dynFalsaCalmaMinHs = (cloudConfigAlertas && !isNaN(Number(cloudConfigAlertas['falsa_calma_hs_min'] || cloudConfigAlertas['FALSA_CALMA_MIN_HS'])))
       ? Number(cloudConfigAlertas['falsa_calma_hs_min'] || cloudConfigAlertas['FALSA_CALMA_MIN_HS']) : 0.20;
+    const dynTaroDeltaT = (cloudConfigAlertas && !isNaN(Number(cloudConfigAlertas['taro_delta_t'] || cloudConfigAlertas['TARO_DELTAT'])))
+      ? Number(cloudConfigAlertas['taro_delta_t'] || cloudConfigAlertas['TARO_DELTAT']) : 2.5;
+    const dynTaroHum = (cloudConfigAlertas && !isNaN(Number(cloudConfigAlertas['taro_humidity_min'] || cloudConfigAlertas['TARO_HUMIDITY'])))
+      ? Number(cloudConfigAlertas['taro_humidity_min'] || cloudConfigAlertas['TARO_HUMIDITY']) : 75;
     const dynWindTerral = (cloudConfigAlertas && !isNaN(Number(cloudConfigAlertas['wind_terral_min'] || cloudConfigAlertas['WIND_TERRAL_MIN'])))
       ? Number(cloudConfigAlertas['wind_terral_min'] || cloudConfigAlertas['WIND_TERRAL_MIN']) : 15;
     const dynWindLavadora = (cloudConfigAlertas && !isNaN(Number(cloudConfigAlertas['wind_lavadora_min'] || cloudConfigAlertas['WIND_LAVADORA_MIN'])))
@@ -4134,61 +4143,89 @@ export default function App() {
     const dynEmbudoMinHs = (cloudConfigAlertas && !isNaN(Number(cloudConfigAlertas['embudo_min_hs'] || cloudConfigAlertas['EMBUDO_MIN_HS'])))
       ? Number(cloudConfigAlertas['embudo_min_hs'] || cloudConfigAlertas['EMBUDO_MIN_HS']) : 0.30;
 
-    // Evaluar el score y ola estimada de una playa concreta para una hora (reutilizando los datos ya cargados)
-    const evaluateBeachForDayHours = (bKey) => {
+    // Evaluar cada playa usando sus propios datos reales de Open-Meteo (coordenada GPS exacta)
+    const evaluateBeachForDate = (bKey) => {
+      // Para la playa ya abierta, usar sus horas exactas para coherencia 100% con la tarjeta Tendencia
+      if (bKey === selectedBeach) {
+        return dayData.hourly.map((h) => ({
+          hour: parseHourNum(h.time),
+          score: Number.isFinite(Number(h.hourScore)) ? Number(h.hourScore) : 100,
+          wave: Number.isFinite(Number(h.swellH)) ? Number(h.swellH) : 0.1,
+          wind: Number.isFinite(Number(h.windS)) ? Number(h.windS) : 0,
+          hasEscudo: h.localRule === 'Escudo Activo',
+          hasEmbudo: String(h.localRule || '').includes('Embudo')
+        }));
+      }
+
+      const mObj = bayBatchData.marineByBeach[bKey];
+      const wObj = bayBatchData.weatherByBeach?.[bKey] || null;
+      const mTimes = mObj?.hourly?.time;
+      const wTimes = wObj?.hourly?.time;
+      if (!Array.isArray(mTimes) || mTimes.length === 0) return [];
+
+      const marineBaseIndex = mTimes.findIndex((t) => String(t).startsWith(targetIso));
+      if (marineBaseIndex === -1) return [];
+      const weatherBaseIndex = Array.isArray(wTimes) ? wTimes.findIndex((t) => String(t).startsWith(targetIso)) : -1;
+      const hasWeather = weatherBaseIndex !== -1;
+
+      const waveArr = mObj.hourly.wave_height_marine_best_match || mObj.hourly.wave_height || [];
       const bDef = BEACH_COASTAL_DEFS[bKey] || BEACH_COASTAL_DEFS.misericordia;
       const bInfo = BEACHES[bKey] || BEACHES.misericordia;
       const facing = bInfo?.facing || bDef?.facing || 115;
       const maxThermalAngle = bDef.ejeCostaInicio || (facing + 90);
 
-      // Primero calcular los nudos efectivos por hora para esta playa (incluyendo su ventana de virazón térmica)
-      const knotsPerHour = hourlyData.map((h) => {
-        if (h.windS === '-' || h.windS === null || h.windS === undefined) return null;
-        const hNum = parseHourNum(h.time);
-        const wDir = Number(h.windDir);
-        const baseKn = (h.rawWindS !== undefined && h.rawWindS !== null && Number.isFinite(Number(h.rawWindS)))
-          ? Number(h.rawWindS)
-          : Number(h.windS);
-        if (!Number.isFinite(baseKn)) return null;
-        const isThermal = Number.isFinite(wDir) && hNum >= 12 && hNum <= 18 && wDir >= 170 && wDir <= maxThermalAngle;
-        return baseKn + (isThermal ? 10 : 0);
-      });
+      // Pleamar diaria de esta playa para Rompiente/Resaca
+      let dailyMaxSeaLevel = -10;
+      for (let hr = 0; hr < 24; hr++) {
+        const sl = mObj.hourly?.sea_level_height_msl?.[marineBaseIndex + hr];
+        if (sl !== undefined && sl !== null && Number(sl) > dailyMaxSeaLevel) {
+          dailyMaxSeaLevel = Number(sl);
+        }
+      }
 
-      return hourlyData.map((h, idx) => {
-        const hNum = parseHourNum(h.time);
+      const getKnotsAtWeatherIdx = (wIdx) => {
+        if (!hasWeather || wIdx < 0 || wIdx >= (wObj.hourly?.wind_speed_10m?.length || 0)) return 0;
+        const kmh = wObj.hourly.wind_speed_10m[wIdx] || 0;
+        let kn = Math.round(kmh / 1.852);
+        const hNum = wIdx % 24;
+        const hDir = wObj.hourly?.wind_direction_10m?.[wIdx] || 0;
+        if (hNum >= 12 && hNum <= 18 && hDir >= 170 && hDir <= maxThermalAngle) {
+          kn += 10;
+        }
+        return kn;
+      };
 
-        // Para la playa ya seleccionada, usar su puntuación y ola exactas para garantizar coherencia 100% con la portada
-        if (bKey === selectedBeach) {
-          const isEscudo = h.localRule === 'Escudo Activo';
-          const isEmbudo = String(h.localRule || '').includes('Embudo');
-          return {
-            hour: hNum,
-            score: Number.isFinite(Number(h.hourScore)) ? Number(h.hourScore) : 100,
-            wave: Number.isFinite(Number(h.swellH)) ? Number(h.swellH) : 0.1,
-            wind: knotsPerHour[idx] !== null ? knotsPerHour[idx] : 0,
-            hasEscudo: isEscudo,
-            hasEmbudo: isEmbudo
-          };
+      const evaluated = [];
+      for (let hr = 6; hr <= 21; hr++) {
+        const mI = marineBaseIndex + hr;
+        if (mI >= waveArr.length) break;
+        const wI = hasWeather ? (weatherBaseIndex + hr) : -1;
+
+        const rawWave = waveArr[mI] !== null && waveArr[mI] !== undefined ? Number(waveArr[mI]) : 0.1;
+        const period = Number(mObj.hourly?.wave_period?.[mI]) || 4;
+        const waveDir = mObj.hourly?.wave_direction?.[mI] !== null && mObj.hourly?.wave_direction?.[mI] !== undefined
+          ? Number(mObj.hourly.wave_direction[mI])
+          : 110;
+        const hourSeaLevel = mObj.hourly?.sea_level_height_msl?.[mI] !== undefined ? Number(mObj.hourly.sea_level_height_msl[mI]) : 0.0;
+        const isHighTideHour = hourSeaLevel >= (dailyMaxSeaLevel - 0.08);
+
+        const windDir = hasWeather ? (Number(wObj.hourly?.wind_direction_10m?.[wI]) || 0) : 0;
+        let windKnots = hasWeather ? Math.round((wObj.hourly?.wind_speed_10m?.[wI] || 0) / 1.852) : 0;
+        let gustKnots = hasWeather ? Math.round((wObj.hourly?.wind_gusts_10m?.[wI] || 0) / 1.852) : 0;
+        if (hasWeather && hr >= 12 && hr <= 18 && windDir >= 170 && windDir <= maxThermalAngle) {
+          windKnots += 10;
+          gustKnots += 10;
         }
 
-        const rawWave = Number.isFinite(Number(h.rawSwellH)) ? Number(h.rawSwellH) : (Number.isFinite(Number(h.swellH)) ? Number(h.swellH) : 0.1);
-        const period = Number.isFinite(Number(h.period)) ? Number(h.period) : 4.0;
-        const waveDir = (h.swellDir !== null && h.swellDir !== undefined && Number.isFinite(Number(h.swellDir))) ? Number(h.swellDir) : 110;
-        const hasClimate = knotsPerHour[idx] !== null;
-        const windKnots = hasClimate ? knotsPerHour[idx] : 0;
-        const windDir = hasClimate && Number.isFinite(Number(h.windDir)) ? Number(h.windDir) : 0;
-        const baseGust = (h.rawGust !== undefined && h.rawGust !== null && Number.isFinite(Number(h.rawGust)))
-          ? Number(h.rawGust)
-          : (Number.isFinite(Number(h.gust)) ? Number(h.gust) : windKnots);
-        const isThermal = hasClimate && hNum >= 12 && hNum <= 18 && windDir >= 170 && windDir <= maxThermalAngle;
-        const gustKnots = hasClimate ? (baseGust + (isThermal ? 10 : 0)) : 0;
-        const airTemp = Number.isFinite(Number(h.airTemp)) ? Number(h.airTemp) : 26;
-
-        const scaleFactor = getBoyaScaleFactor(bKey, waveDir, hasClimate ? windDir : null, hasClimate ? windKnots : 6.5, airTemp);
+        const airTemp = hasWeather ? (wObj.hourly?.temperature_2m?.[wI] ?? 26) : 26;
+        const scaleFactor = getBoyaScaleFactor(bKey, waveDir, hasWeather ? windDir : null, hasWeather ? windKnots : 6.5, airTemp);
         const effWave = rawWave * scaleFactor;
+
+        const hasEscudo = (bKey === 'malagueta' || bKey === 'pedregalejo') && waveDir >= 200 && waveDir <= 300;
+        const hasEmbudo = bKey === 'pedregalejo' && waveDir >= 60 && waveDir <= 120 && effWave >= dynEmbudoMinHs;
+
         const energyCoef = getDynamicWaveEnergyCoefficient(waveDir, period);
         const waveEnergy = Math.round(Math.pow(effWave, 2) * period * energyCoef);
-
         const waveFacingDelta = Math.abs((((waveDir - facing) % 360) + 540) % 360 - 180);
         const isFrontalWave = waveFacingDelta <= 20;
 
@@ -4201,26 +4238,20 @@ export default function App() {
           ripRisk = 'Baja';
         }
 
-        const hasEscudo = (bKey === 'malagueta' || bKey === 'pedregalejo') && waveDir >= 200 && waveDir <= 300;
-        const hasEmbudo = bKey === 'pedregalejo' && waveDir >= 60 && waveDir <= 120 && effWave >= dynEmbudoMinHs;
-
         let score = 100;
         if (effWave > 0.2) score -= (effWave * 20);
         if (effWave > 0.6) score -= (Math.pow(effWave, 2) * 25);
         if (period < 4.5 && effWave > 0.5) score -= 15;
         if (period < 3.5 && effWave > 0.6) score -= 25;
 
-        const isLevanteComponent = (waveDir >= 60 && waveDir <= 120) || (hasClimate && windDir >= 60 && windDir <= 120);
-        const isCalmSurface = hasClimate ? windKnots < 8 : true;
+        const isLevanteComponent = (waveDir >= 60 && waveDir <= 120) || (hasWeather && windDir >= 60 && windDir <= 120);
+        const isCalmSurface = hasWeather ? windKnots < 8 : true;
         if (isLevanteComponent && isCalmSurface && period > 4.0 && effWave >= dynFalsaCalmaMinHs && effWave < 0.50) {
           score = Math.max(0, score - 10);
         }
 
-        if (hasClimate) {
-          const prevKn = idx > 0 && knotsPerHour[idx - 1] !== null ? knotsPerHour[idx - 1] : windKnots;
-          const nextKn = idx < knotsPerHour.length - 1 && knotsPerHour[idx + 1] !== null ? knotsPerHour[idx + 1] : windKnots;
-          const avg3hWind = (prevKn + windKnots + nextKn) / 3.0;
-
+        if (hasWeather) {
+          const avg3hWind = (getKnotsAtWeatherIdx(wI - 1) + windKnots + getKnotsAtWeatherIdx(wI + 1)) / 3.0;
           if (avg3hWind > 8) score -= Math.round((avg3hWind - 8) * 3.5);
           if (gustKnots > 15) score -= ((gustKnots - 15) * 2);
 
@@ -4228,7 +4259,7 @@ export default function App() {
             score = 100 - (effWave * 10);
           }
 
-          if (windDir > 202.5 && windDir <= 292.5 && hNum >= 12 && hNum <= 18 && avg3hWind > dynWindLavadora) {
+          if (windDir > 202.5 && windDir <= 292.5 && hr >= 12 && hr <= 18 && avg3hWind > dynWindLavadora) {
             score -= 25;
           }
           if ((windDir > 315 || windDir <= 45) && windKnots > dynWindTerral) {
@@ -4243,38 +4274,85 @@ export default function App() {
         }
 
         if (effWave > 0.5) {
-          score -= (h.isHighTideHour ? 25 : 15);
+          score -= (isHighTideHour ? 25 : 15);
           if (score > 50) score = 50;
         }
         if (ripRisk === 'Alta') {
-          score -= (h.isHighTideHour ? 35 : 30);
+          score -= (isHighTideHour ? 35 : 30);
           if (score > 45) score = 45;
         }
 
-        // Penalización atmosférica común (Taró / Niebla / Tormenta) para mantener paridad justa entre playas
-        if (h.taroRisk === 'Alto') score -= 45;
-        else if (h.taroRisk === 'Moderado') score -= 25;
-        else if (h.taroRisk === 'SaturadaLlovizna') score -= 10;
-        else if (String(h.localRule || '').includes('Niebla 🌫️')) score -= 40;
-        if (String(h.localRule || '').includes('Tormenta Eléctrica')) score -= 50;
+        if (hasWeather) {
+          const wCode = wObj.hourly?.weather_code?.[wI] || 0;
+          const isThunderstorm = (wCode === 95 || wCode === 96 || wCode === 99);
+          const visibility = wObj.hourly?.visibility?.[wI] !== undefined ? Number(wObj.hourly.visibility[wI]) : 10000;
+          const dewPoint = wObj.hourly?.dew_point_2m?.[wI];
+          const humidity = wObj.hourly?.relative_humidity_2m?.[wI] || 0;
+          const rainMm = wObj.hourly?.precipitation?.[wI] || 0;
+          const rainProb = wObj.hourly?.precipitation_probability?.[wI] || 0;
+          const sst = mObj.hourly?.sea_surface_temperature?.[mI];
+          let taroRisk = null;
+          let isSaturatedFogDrizzle = false;
+
+          if (dewPoint !== undefined && sst !== undefined && sst !== null) {
+            const deltaT = dewPoint - Number(sst);
+            const deltaDewAir = Math.abs((airTemp || 20) - dewPoint);
+            const isSeaBreezeWind = windDir >= 80 && windDir <= 220;
+            const isLandOrCalmWind = windDir >= 250 || windDir <= 40 || windKnots <= 5;
+            const isGentleWind = windKnots >= 3 && windKnots <= 12;
+            const isFogOrDrizzleCode = (wCode === 45 || wCode === 48 || (wCode >= 51 && wCode <= 57));
+
+            if (humidity >= 85 && deltaDewAir <= 2.0 && isLandOrCalmWind && hr >= 5 && hr <= 10 &&
+                (visibility < 5000 || isFogOrDrizzleCode || rainMm >= 0.1 || Number(rainProb) >= 40)) {
+              isSaturatedFogDrizzle = true;
+              taroRisk = 'SaturadaLlovizna';
+            } else if (deltaT >= dynTaroDeltaT && isSeaBreezeWind && isGentleWind && (humidity >= dynTaroHum || visibility < 2500)) {
+              taroRisk = visibility < 1000 ? 'Alto' : 'Moderado';
+            } else if (deltaT >= (dynTaroDeltaT - 1.0) && isSeaBreezeWind && isGentleWind && humidity >= dynTaroHum && visibility < 4000) {
+              taroRisk = 'Bruma';
+            }
+          }
+
+          if (isSaturatedFogDrizzle) {
+            score -= 20;
+            if (score > 70) score = 70;
+          } else if (taroRisk === 'Alto') {
+            score -= 40;
+            if (score > 50) score = 50;
+          } else if (taroRisk === 'Moderado') {
+            score -= 20;
+            if (score > 70) score = 70;
+          } else if (taroRisk === 'Bruma') {
+            score -= 10;
+            if (score > 80) score = 80;
+          }
+
+          if (isThunderstorm) {
+            score = 0;
+          } else if (visibility < 2000 && !isSaturatedFogDrizzle && !taroRisk) {
+            score = Math.max(0, score - 40);
+          }
+        }
 
         // Penalización práctica en ranking si Pedregalejo sufre Efecto Embudo activo
         if (hasEmbudo) score -= 8;
 
-        return {
-          hour: hNum,
+        evaluated.push({
+          hour: hr,
           score: Math.max(0, Math.min(100, Math.round(score))),
           wave: effWave,
           wind: windKnots,
           hasEscudo,
           hasEmbudo
-        };
-      });
+        });
+      }
+
+      return evaluated;
     };
 
     const beachSeriesMap = {};
     CALIBRATION_BEACHES_LIST.forEach((b) => {
-      beachSeriesMap[b.key] = evaluateBeachForDayHours(b.key);
+      beachSeriesMap[b.key] = evaluateBeachForDate(b.key);
     });
 
     const tramos = [
@@ -4284,6 +4362,7 @@ export default function App() {
     ];
 
     const ADVANTAGE_THRESHOLD = 6; // Solo sugerir desplazamiento si otra playa supera en >= 6 pts
+    const ALREADY_GREAT_SCORE = 85; // Si tu playa actual ya es >= 85 (muy buena/excelente), no recomendar conducir a otra
 
     const results = tramos.map((t) => {
       const rankings = CALIBRATION_BEACHES_LIST.map((b) => {
@@ -4320,7 +4399,10 @@ export default function App() {
 
       const best = sorted[0];
       const scoreDiff = best.score - currentBeachStats.score;
-      const shouldSuggestSwitch = best.key !== selectedBeach && scoreDiff >= ADVANTAGE_THRESHOLD;
+      const shouldSuggestSwitch =
+        best.key !== selectedBeach &&
+        currentBeachStats.score < ALREADY_GREAT_SCORE &&
+        scoreDiff >= ADVANTAGE_THRESHOLD;
 
       let reasonTag = '';
       if (shouldSuggestSwitch) {
@@ -5847,6 +5929,57 @@ export default function App() {
       effectController.abort();
     };
   }, [selectedBeach, dataRefreshKey, calibrationHistory, cloudConfigSectores, adminManualScaleFactors]);
+
+  // HITO 53.12 (Opción B): Carga en segundo plano de las 7 coordenadas GPS en solo 2 peticiones batch a Open-Meteo (no bloquea la portada)
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
+
+    const fetchBayBatch = async () => {
+      setIsBayBatchLoading(true);
+      try {
+        const keys = CALIBRATION_BEACHES_LIST.map((b) => b.key);
+        const lats = keys.map((k) => BEACHES[k]?.lat).join(',');
+        const lons = keys.map((k) => BEACHES[k]?.lon).join(',');
+
+        const batchWeatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&hourly=temperature_2m,dew_point_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation,precipitation_probability,weather_code,visibility,cape&timezone=Europe%2FMadrid&past_days=1&forecast_days=6`;
+        const batchMarineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lats}&longitude=${lons}&hourly=wave_height,wave_period,wave_direction,sea_surface_temperature,sea_level_height_msl&models=best_match&timezone=Europe%2FMadrid&past_days=1&forecast_days=6`;
+
+        const [wRes, mRes] = await Promise.allSettled([
+          fetch(batchWeatherUrl, { signal: controller.signal }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))),
+          fetch(batchMarineUrl, { signal: controller.signal }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+        ]);
+
+        clearTimeout(timeoutId);
+        if (cancelled) return;
+
+        if (mRes.status === 'fulfilled' && Array.isArray(mRes.value)) {
+          const marineByBeach = {};
+          const weatherByBeach = {};
+          keys.forEach((k, idx) => {
+            if (mRes.value[idx]) marineByBeach[k] = mRes.value[idx];
+            if (wRes.status === 'fulfilled' && Array.isArray(wRes.value) && wRes.value[idx]) {
+              weatherByBeach[k] = wRes.value[idx];
+            }
+          });
+          setBayBatchData({ marineByBeach, weatherByBeach });
+        }
+      } catch (err) {
+        clearTimeout(timeoutId);
+        if (!cancelled) console.warn('Aviso: batch 7 playas en segundo plano no disponible:', err?.message || err);
+      } finally {
+        if (!cancelled) setIsBayBatchLoading(false);
+      }
+    };
+
+    fetchBayBatch();
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [dataRefreshKey]);
 
   function handleDayChange(index) {
     setSelectedDay(index);
@@ -7604,7 +7737,7 @@ export default function App() {
             {!isLoading && currentDayData && (() => {
               const dayTrend = getDayTrendSummary(currentDayData.hourly);
               if (!dayTrend) return null;
-              const bayBest = getBayBestBeachesByTramo(currentDayData.hourly);
+              const bayBest = getBayBestBeachesByTramo(currentDayData);
               const segments = [
                 { range: '06-11h', data: dayTrend.morning },
                 { range: '12-17h', data: dayTrend.afternoon },
@@ -7662,10 +7795,15 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* HITO 53.12: Comparador Instantáneo de Mejor Playa por Tramos (Opción 1 + A) */}
-                  {bayBest && (
+                  {/* HITO 53.12: Comparador Real de Mejor Playa por Tramos (Opción 1 + B: 7 GPS reales en segundo plano) */}
+                  {(bayBest || isBayBatchLoading) && (
                     <div className="mt-2.5 pt-2.5 border-t border-slate-800/90 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[10.5px]">
-                      {!bayBest.anyBetterElsewhere ? (
+                      {!bayBest ? (
+                        <div className="flex items-center gap-1.5 text-slate-400 font-semibold">
+                          <span className="text-amber-300 font-black uppercase tracking-wider text-[10px] shrink-0">🏆 Bahía (7 playas):</span>
+                          <span>Comprobando condiciones reales de las 7 playas…</span>
+                        </div>
+                      ) : !bayBest.anyBetterElsewhere ? (
                         <div className="flex items-center gap-1.5 text-emerald-300/95 font-semibold">
                           <span className="text-amber-300 font-black uppercase tracking-wider text-[10px] shrink-0">🏆 Bahía (7 playas):</span>
                           <span>✅ Estás en una de las mejores playas de la bahía en todos los tramos.</span>
@@ -7681,8 +7819,11 @@ export default function App() {
                                 <button
                                   key={t.id}
                                   type="button"
-                                  onClick={() => handleSelectBeach(t.best.key)}
-                                  title={`Cambiar a ${t.best.label} (+${t.scoreDiff} pts sobre tu playa en el tramo ${t.label})`}
+                                  onClick={() => {
+                                    pendingJumpDayRef.current = { dateStr: currentDayData.isoDate, offset: currentDayData.offset };
+                                    handleSelectBeach(t.best.key);
+                                  }}
+                                  title={`Cambiar a ${t.best.label} (+${t.scoreDiff} pts reales sobre tu playa en ${t.label}) manteniendo el día seleccionado`}
                                   className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-100 font-bold transition-colors cursor-pointer"
                                 >
                                   <span className="text-sky-300 font-extrabold">{t.label}:</span>
@@ -7711,7 +7852,7 @@ export default function App() {
                       <div className="leading-snug space-y-1">
                         <strong className="text-amber-300 block">💡 Guía rápida de vientos y comparador de bahía:</strong>
                         <span className="block">🏔️ <strong>Terral (N/NO):</strong> sopla desde tierra y suele dejar la orilla plana. · 🌊 <strong>Levante (E/SE):</strong> entra del mar y trae ola y corriente hacia Fuengirola. · 💨 <strong>Poniente (O/SO):</strong> riza el agua y empuja hacia El Rincón. · ⚓ <strong>Sur (S):</strong> el más incómodo en la orilla.</span>
-                        <span className="block text-slate-300">🏆 <strong>Mejor playa por tramos:</strong> compara al instante las 7 playas aplicando sus factores locales, abrigo y reglas (Escudo/Embudo). Solo te sugiere moverte si otra playa mejora al menos <strong>+6 puntos</strong> la actual; pulsa su nombre para abrirla.</span>
+                        <span className="block text-slate-300">🏆 <strong>Mejor playa por tramos:</strong> consulta los datos reales GPS de las 7 playas y aplica sus factores y reglas (Escudo/Embudo). Solo te sugiere moverte si tu playa baja de <strong>Score 85</strong> y otra la supera en al menos <strong>+6 puntos</strong>; pulsa su nombre para verla en el mismo día.</span>
                       </div>
                       <button
                         type="button"
