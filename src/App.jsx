@@ -45,13 +45,13 @@ import {
 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
-// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.11 - Auditoría Bloque 4: Seguridad, Coherencia Tendencia/Admin y Limpieza)
+// CONTROL DE VERSIÓN Y HITO ACTIVO EN CÓDIGO (Hito 53.12 - Comparador Instantáneo de Mejor Playa por Tramos en Tendencia)
 const APP_BUILD_INFO = {
-  version: "v9.4.53-11",
-  hito: "HITO_53_11",
-  nombreHito: "Auditoría Bloque 4: Seguridad Backend, Tendencia, Admin 500 y Limpieza",
+  version: "v9.4.53-12",
+  hito: "HITO_53_12",
+  nombreHito: "Comparador Instantáneo de Mejor Playa por Tramos en Tendencia",
   rama: "MEJORAS",
-  fechaBuild: "2026-12-19"
+  fechaBuild: "2026-12-24"
 };
 
 const APPS_SCRIPT_WEBHOOK = "https://script.google.com/macros/s/AKfycbxj05C1DArK4ZQyQ16NNXlLnCWVbPdpLMz4TUOXhyA-6IEpALmofqfRzQ3fR7oJBsgd/exec";
@@ -4119,6 +4119,236 @@ export default function App() {
     };
   }
 
+  // Comparador Instantáneo de Mejor Playa por Tramos (Hito 53.12 - Opción 1 + A: 0 peticiones extra, 100% motor local)
+  function getBayBestBeachesByTramo(hourlyData) {
+    if (!hourlyData || hourlyData.length === 0) return null;
+
+    const parseHourNum = (hStr) => parseInt(String(hStr || '00:00').split(':')[0], 10);
+
+    const dynFalsaCalmaMinHs = (cloudConfigAlertas && !isNaN(Number(cloudConfigAlertas['falsa_calma_hs_min'] || cloudConfigAlertas['FALSA_CALMA_MIN_HS'])))
+      ? Number(cloudConfigAlertas['falsa_calma_hs_min'] || cloudConfigAlertas['FALSA_CALMA_MIN_HS']) : 0.20;
+    const dynWindTerral = (cloudConfigAlertas && !isNaN(Number(cloudConfigAlertas['wind_terral_min'] || cloudConfigAlertas['WIND_TERRAL_MIN'])))
+      ? Number(cloudConfigAlertas['wind_terral_min'] || cloudConfigAlertas['WIND_TERRAL_MIN']) : 15;
+    const dynWindLavadora = (cloudConfigAlertas && !isNaN(Number(cloudConfigAlertas['wind_lavadora_min'] || cloudConfigAlertas['WIND_LAVADORA_MIN'])))
+      ? Number(cloudConfigAlertas['wind_lavadora_min'] || cloudConfigAlertas['WIND_LAVADORA_MIN']) : 12;
+    const dynEmbudoMinHs = (cloudConfigAlertas && !isNaN(Number(cloudConfigAlertas['embudo_min_hs'] || cloudConfigAlertas['EMBUDO_MIN_HS'])))
+      ? Number(cloudConfigAlertas['embudo_min_hs'] || cloudConfigAlertas['EMBUDO_MIN_HS']) : 0.30;
+
+    // Evaluar el score y ola estimada de una playa concreta para una hora (reutilizando los datos ya cargados)
+    const evaluateBeachForDayHours = (bKey) => {
+      const bDef = BEACH_COASTAL_DEFS[bKey] || BEACH_COASTAL_DEFS.misericordia;
+      const bInfo = BEACHES[bKey] || BEACHES.misericordia;
+      const facing = bInfo?.facing || bDef?.facing || 115;
+      const maxThermalAngle = bDef.ejeCostaInicio || (facing + 90);
+
+      // Primero calcular los nudos efectivos por hora para esta playa (incluyendo su ventana de virazón térmica)
+      const knotsPerHour = hourlyData.map((h) => {
+        if (h.windS === '-' || h.windS === null || h.windS === undefined) return null;
+        const hNum = parseHourNum(h.time);
+        const wDir = Number(h.windDir);
+        const baseKn = (h.rawWindS !== undefined && h.rawWindS !== null && Number.isFinite(Number(h.rawWindS)))
+          ? Number(h.rawWindS)
+          : Number(h.windS);
+        if (!Number.isFinite(baseKn)) return null;
+        const isThermal = Number.isFinite(wDir) && hNum >= 12 && hNum <= 18 && wDir >= 170 && wDir <= maxThermalAngle;
+        return baseKn + (isThermal ? 10 : 0);
+      });
+
+      return hourlyData.map((h, idx) => {
+        const hNum = parseHourNum(h.time);
+
+        // Para la playa ya seleccionada, usar su puntuación y ola exactas para garantizar coherencia 100% con la portada
+        if (bKey === selectedBeach) {
+          const isEscudo = h.localRule === 'Escudo Activo';
+          const isEmbudo = String(h.localRule || '').includes('Embudo');
+          return {
+            hour: hNum,
+            score: Number.isFinite(Number(h.hourScore)) ? Number(h.hourScore) : 100,
+            wave: Number.isFinite(Number(h.swellH)) ? Number(h.swellH) : 0.1,
+            wind: knotsPerHour[idx] !== null ? knotsPerHour[idx] : 0,
+            hasEscudo: isEscudo,
+            hasEmbudo: isEmbudo
+          };
+        }
+
+        const rawWave = Number.isFinite(Number(h.rawSwellH)) ? Number(h.rawSwellH) : (Number.isFinite(Number(h.swellH)) ? Number(h.swellH) : 0.1);
+        const period = Number.isFinite(Number(h.period)) ? Number(h.period) : 4.0;
+        const waveDir = (h.swellDir !== null && h.swellDir !== undefined && Number.isFinite(Number(h.swellDir))) ? Number(h.swellDir) : 110;
+        const hasClimate = knotsPerHour[idx] !== null;
+        const windKnots = hasClimate ? knotsPerHour[idx] : 0;
+        const windDir = hasClimate && Number.isFinite(Number(h.windDir)) ? Number(h.windDir) : 0;
+        const baseGust = (h.rawGust !== undefined && h.rawGust !== null && Number.isFinite(Number(h.rawGust)))
+          ? Number(h.rawGust)
+          : (Number.isFinite(Number(h.gust)) ? Number(h.gust) : windKnots);
+        const isThermal = hasClimate && hNum >= 12 && hNum <= 18 && windDir >= 170 && windDir <= maxThermalAngle;
+        const gustKnots = hasClimate ? (baseGust + (isThermal ? 10 : 0)) : 0;
+        const airTemp = Number.isFinite(Number(h.airTemp)) ? Number(h.airTemp) : 26;
+
+        const scaleFactor = getBoyaScaleFactor(bKey, waveDir, hasClimate ? windDir : null, hasClimate ? windKnots : 6.5, airTemp);
+        const effWave = rawWave * scaleFactor;
+        const energyCoef = getDynamicWaveEnergyCoefficient(waveDir, period);
+        const waveEnergy = Math.round(Math.pow(effWave, 2) * period * energyCoef);
+
+        const waveFacingDelta = Math.abs((((waveDir - facing) % 360) + 540) % 360 - 180);
+        const isFrontalWave = waveFacingDelta <= 20;
+
+        let ripRisk = 'Nulo';
+        if (effWave >= 0.85 || (effWave >= 0.65 && period >= 5.5) || waveEnergy >= 25 || (isFrontalWave && waveEnergy >= 20)) {
+          ripRisk = 'Alta';
+        } else if (effWave >= 0.50 || (effWave >= 0.40 && period >= 5.0) || waveEnergy >= 12) {
+          ripRisk = 'Media';
+        } else if (effWave >= 0.25 || (effWave >= 0.20 && period >= 5.0) || waveEnergy >= 4) {
+          ripRisk = 'Baja';
+        }
+
+        const hasEscudo = (bKey === 'malagueta' || bKey === 'pedregalejo') && waveDir >= 200 && waveDir <= 300;
+        const hasEmbudo = bKey === 'pedregalejo' && waveDir >= 60 && waveDir <= 120 && effWave >= dynEmbudoMinHs;
+
+        let score = 100;
+        if (effWave > 0.2) score -= (effWave * 20);
+        if (effWave > 0.6) score -= (Math.pow(effWave, 2) * 25);
+        if (period < 4.5 && effWave > 0.5) score -= 15;
+        if (period < 3.5 && effWave > 0.6) score -= 25;
+
+        const isLevanteComponent = (waveDir >= 60 && waveDir <= 120) || (hasClimate && windDir >= 60 && windDir <= 120);
+        const isCalmSurface = hasClimate ? windKnots < 8 : true;
+        if (isLevanteComponent && isCalmSurface && period > 4.0 && effWave >= dynFalsaCalmaMinHs && effWave < 0.50) {
+          score = Math.max(0, score - 10);
+        }
+
+        if (hasClimate) {
+          const prevKn = idx > 0 && knotsPerHour[idx - 1] !== null ? knotsPerHour[idx - 1] : windKnots;
+          const nextKn = idx < knotsPerHour.length - 1 && knotsPerHour[idx + 1] !== null ? knotsPerHour[idx + 1] : windKnots;
+          const avg3hWind = (prevKn + windKnots + nextKn) / 3.0;
+
+          if (avg3hWind > 8) score -= Math.round((avg3hWind - 8) * 3.5);
+          if (gustKnots > 15) score -= ((gustKnots - 15) * 2);
+
+          if (effWave >= 0.4 && effWave <= 0.5 && windKnots < 8 && avg3hWind <= 8 && gustKnots <= 15 && period > 5.5 && ripRisk !== 'Alta') {
+            score = 100 - (effWave * 10);
+          }
+
+          if (windDir > 202.5 && windDir <= 292.5 && hNum >= 12 && hNum <= 18 && avg3hWind > dynWindLavadora) {
+            score -= 25;
+          }
+          if ((windDir > 315 || windDir <= 45) && windKnots > dynWindTerral) {
+            score -= 25;
+          }
+          if (avg3hWind >= 10) {
+            const maxAllowed = avg3hWind > 12
+              ? Math.max(35, Math.round(75 - (avg3hWind - 12) * 5))
+              : Math.round(88 - (avg3hWind - 10) * 6);
+            if (score > maxAllowed) score = maxAllowed;
+          }
+        }
+
+        if (effWave > 0.5) {
+          score -= (h.isHighTideHour ? 25 : 15);
+          if (score > 50) score = 50;
+        }
+        if (ripRisk === 'Alta') {
+          score -= (h.isHighTideHour ? 35 : 30);
+          if (score > 45) score = 45;
+        }
+
+        // Penalización atmosférica común (Taró / Niebla / Tormenta) para mantener paridad justa entre playas
+        if (h.taroRisk === 'Alto') score -= 45;
+        else if (h.taroRisk === 'Moderado') score -= 25;
+        else if (h.taroRisk === 'SaturadaLlovizna') score -= 10;
+        else if (String(h.localRule || '').includes('Niebla 🌫️')) score -= 40;
+        if (String(h.localRule || '').includes('Tormenta Eléctrica')) score -= 50;
+
+        // Penalización práctica en ranking si Pedregalejo sufre Efecto Embudo activo
+        if (hasEmbudo) score -= 8;
+
+        return {
+          hour: hNum,
+          score: Math.max(0, Math.min(100, Math.round(score))),
+          wave: effWave,
+          wind: windKnots,
+          hasEscudo,
+          hasEmbudo
+        };
+      });
+    };
+
+    const beachSeriesMap = {};
+    CALIBRATION_BEACHES_LIST.forEach((b) => {
+      beachSeriesMap[b.key] = evaluateBeachForDayHours(b.key);
+    });
+
+    const tramos = [
+      { id: 'morning', label: '06-11h', shortLabel: 'Mañana', minH: 6, maxH: 11 },
+      { id: 'afternoon', label: '12-17h', shortLabel: 'Tarde', minH: 12, maxH: 17 },
+      { id: 'evening', label: '18-21h', shortLabel: 'Noche', minH: 18, maxH: 21 }
+    ];
+
+    const ADVANTAGE_THRESHOLD = 6; // Solo sugerir desplazamiento si otra playa supera en >= 6 pts
+
+    const results = tramos.map((t) => {
+      const rankings = CALIBRATION_BEACHES_LIST.map((b) => {
+        const hrs = (beachSeriesMap[b.key] || []).filter((x) => x.hour >= t.minH && x.hour <= t.maxH);
+        if (hrs.length === 0) return null;
+        const avgScore = Math.round(hrs.reduce((s, x) => s + x.score, 0) / hrs.length);
+        const avgWave = hrs.reduce((s, x) => s + x.wave, 0) / hrs.length;
+        const avgWind = Math.round(hrs.reduce((s, x) => s + x.wind, 0) / hrs.length);
+        const hasEscudo = hrs.some((x) => x.hasEscudo);
+        const hasEmbudo = hrs.some((x) => x.hasEmbudo);
+        const totalReps = calibrationMatrix7x5?.totalsByBeach?.[b.key] || 0;
+        return {
+          key: b.key,
+          label: b.label,
+          score: avgScore,
+          avgWave,
+          avgWind,
+          hasEscudo,
+          hasEmbudo,
+          totalReps
+        };
+      }).filter(Boolean);
+
+      if (rankings.length === 0) return null;
+
+      const currentBeachStats = rankings.find((r) => r.key === selectedBeach) || rankings[0];
+
+      // Ordenar por mayor score; en empates (±1 pt) priorizar menor ola y mayor calibración
+      const sorted = [...rankings].sort((a, b) => {
+        if (Math.abs(b.score - a.score) > 1) return b.score - a.score;
+        if (Math.abs(a.avgWave - b.avgWave) > 0.03) return a.avgWave - b.avgWave;
+        return b.totalReps - a.totalReps;
+      });
+
+      const best = sorted[0];
+      const scoreDiff = best.score - currentBeachStats.score;
+      const shouldSuggestSwitch = best.key !== selectedBeach && scoreDiff >= ADVANTAGE_THRESHOLD;
+
+      let reasonTag = '';
+      if (shouldSuggestSwitch) {
+        if (best.hasEscudo) reasonTag = '🛡️ Escudo';
+        else if (currentBeachStats.hasEmbudo && !best.hasEmbudo) reasonTag = 'Sin embudo';
+        else if (best.avgWave + 0.05 < currentBeachStats.avgWave) reasonTag = 'Menos ola';
+        else if (best.avgWind + 2 < currentBeachStats.avgWind) reasonTag = 'Menos viento';
+        else reasonTag = 'Más abrigo';
+      }
+
+      return {
+        ...t,
+        current: currentBeachStats,
+        best,
+        scoreDiff,
+        shouldSuggestSwitch,
+        reasonTag
+      };
+    }).filter(Boolean);
+
+    if (results.length === 0) return null;
+    const anyBetterElsewhere = results.some((r) => r.shouldSuggestSwitch);
+    return {
+      tramos: results,
+      anyBetterElsewhere
+    };
+  }
+
   // Calculador de Resumen General de Clima, Paseo y Playa (Hito 51 - Opción 3)
   function getDayBeachWeatherSummary(hourlyData) {
     if (!hourlyData || hourlyData.length === 0) return null;
@@ -5043,8 +5273,10 @@ export default function App() {
             const hourSeaLevel = marineJson?.hourly?.sea_level_height_msl?.[marineI] !== undefined ? Number(marineJson.hourly.sea_level_height_msl[marineI]) : 0.0;
             const isHighTideHour = hourSeaLevel >= (dailyMaxSeaLevel - 0.08);
             const windKmh = localClimateDown ? 0 : (weatherJson?.hourly?.wind_speed_10m?.[i] || 0);
-            let windKnots = Math.round(windKmh / 1.852);
-            let gustKnots = localClimateDown ? 0 : Math.round((weatherJson?.hourly?.wind_gusts_10m?.[i] || 0) / 1.852);
+            const rawWindKnots = localClimateDown ? null : Math.round(windKmh / 1.852);
+            const rawGustKnots = localClimateDown ? null : Math.round((weatherJson?.hourly?.wind_gusts_10m?.[i] || 0) / 1.852);
+            let windKnots = rawWindKnots !== null ? rawWindKnots : 0;
+            let gustKnots = rawGustKnots !== null ? rawGustKnots : 0;
             const windDir = localClimateDown ? 0 : (weatherJson?.hourly?.wind_direction_10m?.[i] || 0);
             const cloudCover = localClimateDown ? "-" : (weatherJson?.hourly?.cloud_cover?.[i] || 0);
             const wCode = localClimateDown ? 0 : (weatherJson?.hourly?.weather_code?.[i] || 0);
@@ -5497,7 +5729,10 @@ export default function App() {
               rawSwellH: waveHeight.toFixed(2),
               period: period.toFixed(1),
               windS: localClimateDown ? "-" : windKnots,
+              rawWindS: rawWindKnots,
               gust: localClimateDown ? "-" : gustKnots,
+              rawGust: rawGustKnots,
+              isHighTideHour: isHighTideHour,
               windDir: localClimateDown ? "-" : windDir,
               windKmh: windComfort ? windComfort.kmh : Math.round(windKnots * 1.852),
               gustKmh: windComfort ? windComfort.gustKmh : Math.round(gustKnots * 1.852),
@@ -7365,10 +7600,11 @@ export default function App() {
               })()}
             </div>
 
-            {/* BARRA PANORÁMICA DE TENDENCIA GENERAL DEL DÍA (HITO 29 / HITO 53.3: Ola + Viento visibles sin recorte) */}
+            {/* BARRA PANORÁMICA DE TENDENCIA GENERAL DEL DÍA (HITO 29 / HITO 53.3 / HITO 53.12: Mejor Playa por Tramos) */}
             {!isLoading && currentDayData && (() => {
               const dayTrend = getDayTrendSummary(currentDayData.hourly);
               if (!dayTrend) return null;
+              const bayBest = getBayBestBeachesByTramo(currentDayData.hourly);
               const segments = [
                 { range: '06-11h', data: dayTrend.morning },
                 { range: '12-17h', data: dayTrend.afternoon },
@@ -7389,8 +7625,8 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setActiveInfoTip(activeInfoTip === 'tendencia' ? null : 'tendencia')}
-                            title="¿Qué significan los vientos de Málaga (Terral, Levante, Poniente, Sur)?"
-                            aria-label="Explicación de vientos y tendencia"
+                            title="¿Qué significan los vientos de Málaga y la sugerencia de mejor playa?"
+                            aria-label="Explicación de vientos, tendencia y mejor playa"
                             className={`inline-flex items-center justify-center w-4 h-4 rounded-full text-[9.5px] font-black border transition-colors cursor-pointer shrink-0 ${
                               activeInfoTip === 'tendencia'
                                 ? 'bg-amber-400 text-slate-950 border-amber-300'
@@ -7425,11 +7661,57 @@ export default function App() {
                       ))}
                     </div>
                   </div>
+
+                  {/* HITO 53.12: Comparador Instantáneo de Mejor Playa por Tramos (Opción 1 + A) */}
+                  {bayBest && (
+                    <div className="mt-2.5 pt-2.5 border-t border-slate-800/90 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[10.5px]">
+                      {!bayBest.anyBetterElsewhere ? (
+                        <div className="flex items-center gap-1.5 text-emerald-300/95 font-semibold">
+                          <span className="text-amber-300 font-black uppercase tracking-wider text-[10px] shrink-0">🏆 Bahía (7 playas):</span>
+                          <span>✅ Estás en una de las mejores playas de la bahía en todos los tramos.</span>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full">
+                          <span className="text-amber-300 font-black uppercase tracking-wider text-[10px] shrink-0">
+                            🏆 Mejor playa por tramos:
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {bayBest.tramos.map((t) => (
+                              t.shouldSuggestSwitch ? (
+                                <button
+                                  key={t.id}
+                                  type="button"
+                                  onClick={() => handleSelectBeach(t.best.key)}
+                                  title={`Cambiar a ${t.best.label} (+${t.scoreDiff} pts sobre tu playa en el tramo ${t.label})`}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-100 font-bold transition-colors cursor-pointer"
+                                >
+                                  <span className="text-sky-300 font-extrabold">{t.label}:</span>
+                                  <span>{t.best.label}</span>
+                                  <span className="text-[9.5px] font-black text-emerald-300">({t.best.score} · {t.best.avgWave.toFixed(2)}m{t.reasonTag ? ` · ${t.reasonTag}` : ''})</span>
+                                  <span className="text-sky-300 font-black" aria-hidden="true">→</span>
+                                </button>
+                              ) : (
+                                <span
+                                  key={t.id}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-950/60 border border-emerald-500/30 text-emerald-300/90 font-semibold"
+                                >
+                                  <span className="font-extrabold">{t.label}:</span>
+                                  <span>✅ Tu playa ({t.current.score})</span>
+                                </span>
+                              )
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {activeInfoTip === 'tendencia' && (
                     <div className="mt-2.5 p-2.5 rounded-xl bg-slate-950/90 border border-amber-400/40 text-[11px] text-slate-200 flex items-start justify-between gap-3 animate-in fade-in duration-200">
-                      <div className="leading-snug space-y-0.5">
-                        <strong className="text-amber-300 block">💡 Guía rápida de vientos en Málaga:</strong>
-                        <span>🏔️ <strong>Terral (N/NO):</strong> sopla desde tierra y suele dejar la orilla plana. · 🌊 <strong>Levante (E/SE):</strong> entra del mar y trae ola y corriente hacia Fuengirola. · 💨 <strong>Poniente (O/SO):</strong> riza el agua y empuja hacia El Rincón. · ⚓ <strong>Sur (S):</strong> el más incómodo en la orilla.</span>
+                      <div className="leading-snug space-y-1">
+                        <strong className="text-amber-300 block">💡 Guía rápida de vientos y comparador de bahía:</strong>
+                        <span className="block">🏔️ <strong>Terral (N/NO):</strong> sopla desde tierra y suele dejar la orilla plana. · 🌊 <strong>Levante (E/SE):</strong> entra del mar y trae ola y corriente hacia Fuengirola. · 💨 <strong>Poniente (O/SO):</strong> riza el agua y empuja hacia El Rincón. · ⚓ <strong>Sur (S):</strong> el más incómodo en la orilla.</span>
+                        <span className="block text-slate-300">🏆 <strong>Mejor playa por tramos:</strong> compara al instante las 7 playas aplicando sus factores locales, abrigo y reglas (Escudo/Embudo). Solo te sugiere moverte si otra playa mejora al menos <strong>+6 puntos</strong> la actual; pulsa su nombre para abrirla.</span>
                       </div>
                       <button
                         type="button"
